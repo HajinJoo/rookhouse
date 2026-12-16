@@ -1,6 +1,14 @@
-# Rookhouse 3.0 — Spring Edition
+# Rookhouse 3.2 — SVG Boards & Pieces
 
 A chess-club web app for Vercel, redesigned with an original, compact dark interface inspired by modern chess dashboards. Screens include Home, Play, Bots, Local Chess, Puzzles, Learn, Friends, Game History, Profile, Settings, Sign In, Sign Up, and Game Review.
+
+## What's new in 3.2
+
+- Official-style piece SVGs from the uploaded `pieces-svg.zip` are used instead of Unicode chess glyphs, on gameplay, puzzles, reviews, previews, and promotion selections.
+- The supplied `boards-svg.zip` is integrated as three **8×8 board finishes**: Classic Flat, Vector Grid, and Framed SVG. Choose **Settings → Board & Pieces → SVG Board**. The SVG geometry overlays preserve your existing color palettes.
+- Board finish selection persists across page refreshes and is reflected in standard boards, previews, puzzles and mini boards.
+- Other board SVG shapes are **not** presented as playable; variant rules have not been implemented. See `ASSET_CREDITS.md` for source attribution.
+- No Supabase schema migration is needed.
 
 ## What's new in 3.0
 
