@@ -705,7 +705,11 @@ function tileChoice(type,id,label,body){
 }
 function boardOptions(){return `<div data-scroll-region="appearance-boards" class="asset-grid board-options" role="group" aria-label="Board designs">${variants.map(v=>tileChoice('board',v,colorNames[v],`<span class="board-swatch textured-swatch zoom-two" style="--board-image:url('${boardSrc(v)}')"></span>`)).join('')}</div>`;}
 function pieceOptions(){return `<div data-scroll-region="appearance-pieces" class="asset-grid piece-options" role="group" aria-label="Piece designs">${pieceSets.map(id=>tileChoice('pieces',id,`${niceName(id)} pieces`,`<span class="piece-swatch">${pieceHTML({type:'n',color:'w'},{set:id})}</span>`)).join('')}</div>`;}
-function bgOptions(){return `<div data-scroll-region="appearance-background" class="asset-grid bg-options" role="group" aria-label="Background designs">${[['standard','Standard'],['felt','Felt green'],['midnight','Midnight'],['wood','Woodgrain'],['studio','Studio light'],['creation','Creation hands'],['focus','Tournament focus'],['street','Street hype']].map(([id,name])=>tileChoice('background',id,name,`<span class="bg-swatch bg-${id}"></span>`)).join('')}</div>`;}
+function bgOptions(){
+  const images={creation:'/backgrounds/creation-hands.webp',focus:'/backgrounds/tournament-focus.webp',street:'/backgrounds/street-hype.png'};
+  const choices=[['standard','Standard'],['felt','Felt green'],['midnight','Midnight'],['wood','Woodgrain'],['studio','Studio light'],['creation','Creation hands'],['focus','Tournament focus'],['street','Street hype']];
+  return `<div data-scroll-region="appearance-background" class="asset-grid bg-options" role="group" aria-label="Background designs">${choices.map(([id,name])=>tileChoice('background',id,name,images[id]?`<img class="background-option-image" src="${images[id]}" alt="" loading="lazy" decoding="async">`:`<span class="background-option-solid bg-${id}" aria-hidden="true"></span>`)).join('')}</div>`;
+}
 function presetOptions(){
   const look=currentAppearance();
   return `<div data-scroll-region="appearance-presets" class="asset-grid preset-options" role="group" aria-label="Board and piece presets">${appearancePresets.map(([id,board,pieces,background])=>{
@@ -821,7 +825,7 @@ else if(page==='settings')content=settingsView();
 else if(page==='puzzles')content=puzzleView();
 else if(page==='learn')content=learnView();
 else if(page==='login'||page==='register')content=authView();
-const isAuth=page==='login'||page==='register';document.body.dataset.background=prefs.background;document.documentElement.dataset.motion=prefs.animationStyle;document.documentElement.classList.toggle('no-motion',!prefs.animations||prefs.reduceFlash);document.documentElement.classList.toggle('sidebar-small',localStorage.getItem('rook-sidebar')==='small');
+const isAuth=page==='login'||page==='register';document.body.dataset.background=(page==='settings'&&settingsSection==='board')?appearanceDraft.background:prefs.background;document.documentElement.dataset.motion=prefs.animationStyle;document.documentElement.classList.toggle('no-motion',!prefs.animations||prefs.reduceFlash);document.documentElement.classList.toggle('sidebar-small',localStorage.getItem('rook-sidebar')==='small');
 app.innerHTML=`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content ${oldPage!==page?'enter':''}">${content}</div></main>${toast()}${promotionChooser()}<div id="celebration-root"></div>`;
 renderedPage=page;lastRenderedFen=c.fen();restoreScroll(previousScroll);updateClocks();renderBoardMarkup();refreshInvitationNotifications();
 if(page==='game'&&result()&&!gameEndUI.celebrationPlayed){gameEndUI.celebrationPlayed=true;if(resultPerspective().kind==='win')celebrate();}

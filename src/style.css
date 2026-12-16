@@ -77,7 +77,7 @@ main{margin-left:182px;min-height:100vh;padding:28px clamp(22px,4vw,54px) 56px}.
 .appearance-tile .board-swatch.textured-swatch.zoom-two{width:100%;height:100%;display:block;aspect-ratio:1;background-size:400% 400%;background-position:left top;border-radius:0}
 .appearance-tile .piece-swatch{display:grid;place-items:center;width:100%;height:100%;min-height:0;background:linear-gradient(138deg,#454845,#2c2d2c);container-type:normal;border-radius:0}
 .appearance-tile .piece-swatch .piece{width:88%;height:88%;max-height:none;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 2px #0007)}
-.appearance-tile .bg-swatch{width:100%;height:100%;border-radius:0}
+.appearance-tile .bg-swatch{display:block;width:100%;height:100%;border-radius:0;min-width:0;min-height:0;background-position:center;background-size:cover;background-repeat:no-repeat}
 .appearance-tile.preset-tile{border-radius:5px}
 .preset-swatch{display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);width:100%;height:100%;background-image:var(--board-image);background-size:400% 400%;background-position:left top;background-repeat:no-repeat;aspect-ratio:1}
 .preset-square{min-width:0;min-height:0;display:grid;place-items:center;position:relative}
@@ -444,3 +444,62 @@ body[data-background='street']{--bg:#180808;--site-background-image:url('/backgr
 .appearance-preview[data-preview-background='creation'] .preview-stage{background:linear-gradient(180deg,rgba(6,6,6,.18),rgba(6,6,6,.18)),url('/backgrounds/creation-hands.webp') center/cover no-repeat}
 .appearance-preview[data-preview-background='focus'] .preview-stage{background:linear-gradient(180deg,rgba(10,12,17,.18),rgba(10,12,17,.18)),url('/backgrounds/tournament-focus.webp') center/cover no-repeat}
 .appearance-preview[data-preview-background='street'] .preview-stage{background:linear-gradient(180deg,rgba(18,5,5,.12),rgba(18,5,5,.12)),url('/backgrounds/street-hype.png') center/cover no-repeat}
+
+
+/* Rookhouse 4.5.1: image swatches were inline spans so their backgrounds had no painted area. */
+.asset-grid.bg-options .appearance-tile{display:block;min-height:65px;aspect-ratio:1}
+.asset-grid.bg-options .bg-swatch{display:block;width:100%;height:100%;min-height:0;aspect-ratio:auto;background-position:center;background-repeat:no-repeat;background-size:cover}
+/* Give background images enough contrast to be visible in open page space while keeping text readable. */
+body[data-background='creation']{--site-background-overlay:linear-gradient(180deg,rgba(6,6,6,.55),rgba(6,6,6,.74))}
+body[data-background='focus']{--site-background-overlay:linear-gradient(180deg,rgba(14,15,19,.58),rgba(14,15,19,.76))}
+body[data-background='street']{--site-background-overlay:linear-gradient(180deg,rgba(18,5,5,.60),rgba(18,5,5,.78))}
+
+
+/* Rookhouse 4.6: resilient image previews and page-wide wallpapers.
+   Photo choices render with actual <img> elements, so CSS background
+   painting quirks cannot turn all the gallery entries into blank tiles. */
+.asset-grid.bg-options .appearance-tile{position:relative;display:block;min-height:80px;aspect-ratio:1;overflow:hidden;background:#33332f}
+.asset-grid.bg-options .background-option-image,
+.asset-grid.bg-options .background-option-solid{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:cover;object-position:center;background-repeat:no-repeat;background-position:center;background-size:cover;pointer-events:none}
+.asset-grid.bg-options .background-option-image{border:0;opacity:1;filter:none}
+.asset-grid.bg-options .background-option-solid.bg-standard{background:#2b2a28}
+.asset-grid.bg-options .background-option-solid.bg-felt{background:#234b37}
+.asset-grid.bg-options .background-option-solid.bg-midnight{background:#1d263e}
+.asset-grid.bg-options .background-option-solid.bg-wood{background:repeating-linear-gradient(8deg,#6b4029,#82563a 5px,#654129 9px,#9a6c49 12px,#64402b 18px)}
+.asset-grid.bg-options .background-option-solid.bg-studio{background:#8e9696}
+.asset-grid.bg-options .appearance-tile.chosen .option-check{z-index:6}
+
+/* Use the background on BODY itself, not a behind-the-page pseudo-element.
+   The photo remains fixed when scrolling and fills the browser viewport. */
+body::before{content:none!important;display:none!important}
+body{background-attachment:fixed;background-position:center center;background-repeat:no-repeat;background-size:cover}
+body[data-background='standard'],
+body[data-background='felt'],
+body[data-background='midnight'],
+body[data-background='studio']{background-image:none}
+body[data-background='wood']{background-image:linear-gradient(180deg,#09060544,#07050655),repeating-linear-gradient(8deg,#6b4029,#82563a 5px,#654129 9px,#9a6c49 12px,#64402b 18px)}
+body[data-background='creation']{background-image:linear-gradient(180deg,#06070738,#06070778),url('/backgrounds/creation-hands.webp')}
+body[data-background='focus']{background-image:linear-gradient(180deg,#0b0c1024,#0b0c1077),url('/backgrounds/tournament-focus.webp')}
+body[data-background='street']{background-image:linear-gradient(180deg,#08030735,#08030778),url('/backgrounds/street-hype.png')}
+
+/* Semi-transparent chrome reveals the page wallpaper, like an immersive chess site.
+   Keep high enough contrast for forms, navigation and gameplay. */
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .sidebar,
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-navigation{background:rgba(20,21,20,.62);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);border-color:#ffffff29}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-layout{background:rgba(24,25,24,.48);border-color:#ffffff35;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-main{background:transparent}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-search,
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-navigation button.active{background:rgba(55,60,53,.66)}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) :is(.dash-panel,.setup-card,.playpanel,.profile-hero,.launch-card,.quicklaunch,.auth-scene,.empty-gate,.challenge-library,.room-state,.waiting-room){background:rgba(28,30,29,.78);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) :is(.page-header h1,.settings-main h2,.settings-main h3){text-shadow:0 2px 10px #0009}
+/* Retain the selected backdrop in the preview as a visible rim around the board. */
+.appearance-preview[data-preview-background='creation'] .preview-stage,
+.appearance-preview[data-preview-background='focus'] .preview-stage,
+.appearance-preview[data-preview-background='street'] .preview-stage,
+.appearance-preview[data-preview-background='wood'] .preview-stage{padding:6px}
+.appearance-preview[data-preview-background='creation'] .preview-stage .preview-board,
+.appearance-preview[data-preview-background='focus'] .preview-stage .preview-board,
+.appearance-preview[data-preview-background='street'] .preview-stage .preview-board,
+.appearance-preview[data-preview-background='wood'] .preview-stage .preview-board{border-radius:3px;box-shadow:0 0 0 1px #ffffff28,0 3px 8px #0008}
+@media(max-width:720px){body{background-attachment:scroll}}
+@media(prefers-reduced-motion:reduce){body{scroll-behavior:auto}}
