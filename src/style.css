@@ -520,3 +520,47 @@ body[data-background='margiela']{--bg:#090909;background-image:linear-gradient(1
 .appearance-preview[data-preview-background='blackhole'] .preview-stage{background-image:url('/backgrounds/black-hole.webp')}
 .appearance-preview[data-preview-background='margiela'] .preview-stage{background-image:url('/backgrounds/margiela.webp')}
 .appearance-preview:is([data-preview-background='lockin'],[data-preview-background='glasschess'],[data-preview-background='meowl'],[data-preview-background='fortune'],[data-preview-background='blackhole'],[data-preview-background='margiela']) .preview-stage .preview-board{border-radius:3px;box-shadow:0 0 0 1px #ffffff28,0 3px 8px #0008}
+
+/* Rookhouse 4.8 — fixed viewport notifications and auto-dismiss toasts.
+   Override the earlier wallpaper rule that changed the toast root to relative. */
+body > #rookhouse-invitation-notifications{
+  position:fixed!important;
+  top:auto!important;
+  left:auto!important;
+  right:max(16px,env(safe-area-inset-right))!important;
+  bottom:max(16px,env(safe-area-inset-bottom))!important;
+  width:min(366px,calc(100vw - 32px));
+  max-width:calc(100vw - 32px);
+  z-index:1100;
+  pointer-events:none;
+  transform:none;
+}
+#rookhouse-invitation-notifications .invite-stack:not(.invite-center-open){
+  max-height:calc(100dvh - 34px);
+  overflow:visible;
+}
+#rookhouse-invitation-notifications .invite-center-open{
+  max-height:calc(100dvh - 34px);
+  overflow-x:hidden;
+  overflow-y:auto;
+}
+#rookhouse-invitation-notifications .invite-alert.invite-leaving{
+  animation:invite-slide-away .32s cubic-bezier(.45,0,.8,.55) both;
+  pointer-events:none;
+}
+@keyframes invite-slide-away{
+  from{opacity:1;transform:translateX(0) scale(1)}
+  to{opacity:0;transform:translateX(calc(100% + 32px)) scale(.97)}
+}
+@media(max-width:720px){
+  body > #rookhouse-invitation-notifications{
+    right:max(10px,env(safe-area-inset-right))!important;
+    bottom:max(10px,env(safe-area-inset-bottom))!important;
+    width:min(366px,calc(100vw - 20px));
+    max-width:calc(100vw - 20px);
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  #rookhouse-invitation-notifications .invite-alert.invite-leaving{animation:none;opacity:0}
+}
+.no-motion #rookhouse-invitation-notifications .invite-alert.invite-leaving{animation:none;opacity:0}
