@@ -97,3 +97,21 @@ main{margin-left:182px;min-height:100vh;padding:28px clamp(22px,4vw,54px) 56px}.
 @media(max-width:850px){.appearance-layout{grid-template-columns:minmax(0,1fr) minmax(170px,220px)}.appearance-preview{padding-left:10px}}
 @media(max-width:600px){.appearance-layout{grid-template-columns:1fr;gap:18px}.appearance-preview{border:0;border-top:1px solid #444;padding:16px 0 0;max-width:260px;width:100%;margin:auto}.asset-grid.board-options{grid-template-columns:repeat(4,minmax(0,1fr))}.asset-grid.piece-options{grid-template-columns:repeat(5,minmax(0,1fr))}.asset-grid{min-height:0;max-height:290px!important}.appearance-actions{position:relative;bottom:auto}}
 @media(max-width:380px){.asset-grid.board-options{grid-template-columns:repeat(3,minmax(0,1fr))}.asset-grid.piece-options{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Rookhouse 3.6 — give the image-only Board gallery the space it needs.
+   Previously, the preview had a fixed width while the gallery took the tiny
+   remainder. On smaller containers, stack the preview rather than crushing
+   the board thumbnails. All other appearance galleries keep their sizing. */
+.settings-layout{max-width:1240px}
+.settings-main{container-type:inline-size}
+.appearance-layout{grid-template-columns:minmax(300px,340px) 270px;gap:18px;justify-content:start}
+.asset-grid.board-options{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-height:350px}
+.asset-grid.board-options .appearance-tile{min-width:0;min-height:48px}
+@container (max-width: 635px){
+  .appearance-layout{grid-template-columns:minmax(0,1fr);gap:20px}
+  .asset-grid.board-options{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-height:350px}
+  .appearance-preview{width:min(300px,100%);max-width:300px;margin:0 auto;padding:15px 0 0;border-left:0;border-top:1px solid #43483e}
+}
+@container (max-width: 330px){
+  .asset-grid.board-options{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+}
