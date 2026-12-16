@@ -484,14 +484,14 @@ body[data-background='street']{background-image:linear-gradient(180deg,#08030735
 
 /* Semi-transparent chrome reveals the page wallpaper, like an immersive chess site.
    Keep high enough contrast for forms, navigation and gameplay. */
-body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .sidebar,
-body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-navigation{background:rgba(20,21,20,.62);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);border-color:#ffffff29}
-body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-layout{background:rgba(24,25,24,.48);border-color:#ffffff35;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-main{background:transparent}
-body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-search,
-body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) .settings-navigation button.active{background:rgba(55,60,53,.66)}
-body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) :is(.dash-panel,.setup-card,.playpanel,.profile-hero,.launch-card,.quicklaunch,.auth-scene,.empty-gate,.challenge-library,.room-state,.waiting-room){background:rgba(28,30,29,.78);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood']) :is(.page-header h1,.settings-main h2,.settings-main h3){text-shadow:0 2px 10px #0009}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood'],[data-background='lockin'],[data-background='glasschess'],[data-background='meowl'],[data-background='fortune'],[data-background='blackhole'],[data-background='margiela']) .sidebar,
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood'],[data-background='lockin'],[data-background='glasschess'],[data-background='meowl'],[data-background='fortune'],[data-background='blackhole'],[data-background='margiela']) .settings-navigation{background:rgba(20,21,20,.62);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);border-color:#ffffff29}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood'],[data-background='lockin'],[data-background='glasschess'],[data-background='meowl'],[data-background='fortune'],[data-background='blackhole'],[data-background='margiela']) .settings-layout{background:rgba(24,25,24,.48);border-color:#ffffff35;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood'],[data-background='lockin'],[data-background='glasschess'],[data-background='meowl'],[data-background='fortune'],[data-background='blackhole'],[data-background='margiela']) .settings-main{background:transparent}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood'],[data-background='lockin'],[data-background='glasschess'],[data-background='meowl'],[data-background='fortune'],[data-background='blackhole'],[data-background='margiela']) .settings-search,
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood'],[data-background='lockin'],[data-background='glasschess'],[data-background='meowl'],[data-background='fortune'],[data-background='blackhole'],[data-background='margiela']) .settings-navigation button.active{background:rgba(55,60,53,.66)}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood'],[data-background='lockin'],[data-background='glasschess'],[data-background='meowl'],[data-background='fortune'],[data-background='blackhole'],[data-background='margiela']) :is(.dash-panel,.setup-card,.playpanel,.profile-hero,.launch-card,.quicklaunch,.auth-scene,.empty-gate,.challenge-library,.room-state,.waiting-room){background:rgba(28,30,29,.78);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+body:is([data-background='creation'],[data-background='focus'],[data-background='street'],[data-background='wood'],[data-background='lockin'],[data-background='glasschess'],[data-background='meowl'],[data-background='fortune'],[data-background='blackhole'],[data-background='margiela']) :is(.page-header h1,.settings-main h2,.settings-main h3){text-shadow:0 2px 10px #0009}
 /* Retain the selected backdrop in the preview as a visible rim around the board. */
 .appearance-preview[data-preview-background='creation'] .preview-stage,
 .appearance-preview[data-preview-background='focus'] .preview-stage,
@@ -503,3 +503,19 @@ body:is([data-background='creation'],[data-background='focus'],[data-background=
 .appearance-preview[data-preview-background='wood'] .preview-stage .preview-board{border-radius:3px;box-shadow:0 0 0 1px #ffffff28,0 3px 8px #0008}
 @media(max-width:720px){body{background-attachment:scroll}}
 @media(prefers-reduced-motion:reduce){body{scroll-behavior:auto}}
+
+/* Rookhouse 4.7: six additional full-page wallpaper choices. */
+body[data-background='lockin']{--bg:#101010;background-image:linear-gradient(180deg,#0909092a,#09090964),url('/backgrounds/lock-in.webp')}
+body[data-background='glasschess']{--bg:#121416;background-image:linear-gradient(180deg,#08090d33,#08090d69),url('/backgrounds/glass-chess.webp')}
+body[data-background='meowl']{--bg:#23301c;background-image:linear-gradient(180deg,#06120b50,#06120b7a),url('/backgrounds/meowl.webp');background-position:center 45%}
+body[data-background='fortune']{--bg:#292a26;background-image:linear-gradient(180deg,#15140f30,#15140f72),url('/backgrounds/hidden-fortune.webp')}
+body[data-background='blackhole']{--bg:#101218;background-image:linear-gradient(180deg,#0304072a,#03040758),url('/backgrounds/black-hole.webp')}
+body[data-background='margiela']{--bg:#090909;background-image:linear-gradient(180deg,#01010115,#01010145),url('/backgrounds/margiela.webp')}
+.appearance-preview:is([data-preview-background='lockin'],[data-preview-background='glasschess'],[data-preview-background='meowl'],[data-preview-background='fortune'],[data-preview-background='blackhole'],[data-preview-background='margiela']) .preview-stage{padding:6px;background-position:center;background-size:cover}
+.appearance-preview[data-preview-background='lockin'] .preview-stage{background-image:url('/backgrounds/lock-in.webp')}
+.appearance-preview[data-preview-background='glasschess'] .preview-stage{background-image:url('/backgrounds/glass-chess.webp')}
+.appearance-preview[data-preview-background='meowl'] .preview-stage{background-image:url('/backgrounds/meowl.webp')}
+.appearance-preview[data-preview-background='fortune'] .preview-stage{background-image:url('/backgrounds/hidden-fortune.webp')}
+.appearance-preview[data-preview-background='blackhole'] .preview-stage{background-image:url('/backgrounds/black-hole.webp')}
+.appearance-preview[data-preview-background='margiela'] .preview-stage{background-image:url('/backgrounds/margiela.webp')}
+.appearance-preview:is([data-preview-background='lockin'],[data-preview-background='glasschess'],[data-preview-background='meowl'],[data-preview-background='fortune'],[data-preview-background='blackhole'],[data-preview-background='margiela']) .preview-stage .preview-board{border-radius:3px;box-shadow:0 0 0 1px #ffffff28,0 3px 8px #0008}
