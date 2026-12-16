@@ -1,0 +1,23 @@
+ROOKHOUSE 4.3 - MULTIPLAYER + REFRESH FIX
+
+Replace these FOUR files in the ROOT of your existing GitHub repository:
+  api/club.js
+  src/main.js
+  src/style.css
+  vercel.json
+
+Upload them into the correct existing folders, not into a new subfolder.
+Commit the changes to the main branch; Vercel will redeploy automatically.
+Do not change Supabase or run schema.sql again.
+Do not re-upload any board/piece graphics; this ZIP only updates the code.
+
+Test with two different signed-in Rookhouse accounts on separate browsers:
+1. A creates an invite on Play (or challenges B by username).
+2. B opens the /challenge/<id> link, accepts.
+3. Both enter /game/<id>. Play a move, then refresh both browsers.
+
+If a deep link shows 404, confirm vercel.json was replaced at the repository ROOT.
+If the API reports permissions, confirm SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
+exist in Vercel's server-only environment settings. Never publish the key.
+
+Note: this remains an ~1.8-second polling prototype, not a websocket server.

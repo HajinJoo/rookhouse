@@ -355,3 +355,32 @@ main{margin-left:182px;min-height:100vh;padding:28px clamp(22px,4vw,54px) 56px}.
 .end-move-grade .brilliant{color:#75dbe5}
 @media(max-width:600px){.end-move-review{margin-top:5px}.end-more-toggle{min-height:30px;padding:5px 8px;font-size:10px}.end-move-list{max-height:110px}.end-move-entry{min-height:32px;padding:4px 6px;font-size:10px}.end-move-grade strong{font-size:9px}.end-move-grade small{font-size:8px}}
 @media(prefers-reduced-motion:reduce){.time-advanced-panel{animation:none}}
+
+/* Rookhouse 4.3: persistent, shareable online game rooms. */
+.room-state,.waiting-room{background:linear-gradient(152deg,#2c302b,#222623);border:1px solid #464f40;border-radius:12px;box-shadow:0 18px 42px #0003;color:#f0f3e8}
+.room-state{max-width:700px;margin:40px auto;padding:40px 30px;text-align:center;display:flex;align-items:center;flex-direction:column;gap:13px}
+.room-state-icon{color:#b2d78d;background:#394839;border:1px solid #536b50;padding:17px;border-radius:22px;display:flex}
+.room-state h2{margin:7px 0 0;font-size:28px}
+.room-state p{max-width:490px;color:#b7bcb0;margin:0 0 10px}
+.room-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
+.room-error{color:#ffb5ad;line-height:1.5}
+.waiting-room{max-width:810px;margin:14px auto;padding:clamp(20px,3vw,36px);animation:panel-pop .5s var(--spring) both}
+.room-eyebrow{font-size:11px;font-weight:850;letter-spacing:.11em;color:#c0e99a;display:flex;gap:8px;align-items:center;margin-bottom:23px}
+.waiting-room-top{display:flex;align-items:center;gap:22px;margin-bottom:24px}
+.waiting-symbol{display:grid;place-items:center;width:88px;height:88px;border-radius:22px;background:linear-gradient(130deg,#456038,#273e2d);font-size:70px;line-height:1;flex-shrink:0;color:#d4f0c7;box-shadow:inset 0 1px #fff4,0 12px 28px #0005}
+.waiting-room-top h2{font-size:clamp(20px,2.8vw,29px);margin:0 0 7px;line-height:1.13}
+.waiting-room-top p{margin:0;color:#c3c6bd;font-size:13px}
+.waiting-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:25px}
+.waiting-details>div{display:grid;gap:7px;min-width:0;border:1px solid #465141;background:#343e32;padding:13px 15px;border-radius:8px}
+.waiting-details small{color:#b9c5af}
+.waiting-details strong{font-size:15px;text-transform:capitalize}
+.room-link{display:grid;gap:8px}
+.room-link>label{font-size:11px;font-weight:800;letter-spacing:.05em;color:#b3c9a6}
+.room-link>div{display:flex;gap:8px;align-items:stretch}
+.room-link input{min-width:0;flex:1;font-size:12px;background:#1c241e;color:#d7e6d4;border-color:#4b5a46}
+.room-link button{white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:7px}
+.waiting-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.waiting-actions button{display:inline-flex;gap:7px;align-items:center;justify-content:center}
+.room-hint{font-size:12px;color:#aebcab;margin:18px 0 0}
+@media(max-width:700px){.waiting-room{margin:8px auto}.waiting-symbol{width:68px;height:68px;font-size:51px}.waiting-details{gap:7px}.waiting-details>div{padding:10px}.room-link>div{flex-wrap:wrap}.room-link button{width:100%}}
+@media(max-width:420px){.room-state{padding:26px 16px}.waiting-room-top{gap:12px}.waiting-details{grid-template-columns:1fr}.waiting-details>div{display:flex;justify-content:space-between}.waiting-actions button{width:100%}}
