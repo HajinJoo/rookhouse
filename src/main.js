@@ -191,12 +191,12 @@ function tileChoice(type,id,label,body){
   const selected=(type==='board'?look.board:type==='pieces'?look.pieces:look.background)===id;
   return `<button type="button" class="appearance-tile ${selected?'chosen':''}" data-${type}="${esc(id)}" aria-label="${esc(label)}" aria-pressed="${selected}">${body}${selected?`<span class="option-check" aria-hidden="true">${ico('check',13)}</span>`:''}</button>`;
 }
-function boardOptions(){return `<div class="asset-grid board-options" role="group" aria-label="Board designs">${variants.map(v=>tileChoice('board',v,colorNames[v],`<span class="board-swatch textured-swatch zoom-two" style="--board-image:url('${boardSrc(v)}')"></span>`)).join('')}</div>`;}
-function pieceOptions(){return `<div class="asset-grid piece-options" role="group" aria-label="Piece designs">${pieceSets.map(id=>tileChoice('pieces',id,`${niceName(id)} pieces`,`<span class="piece-swatch">${pieceHTML({type:'n',color:'w'},{set:id})}</span>`)).join('')}</div>`;}
-function bgOptions(){return `<div class="asset-grid bg-options" role="group" aria-label="Background designs">${[['standard','Standard'],['felt','Felt green'],['midnight','Midnight'],['wood','Woodgrain'],['studio','Studio light']].map(([id,name])=>tileChoice('background',id,name,`<span class="bg-swatch bg-${id}"></span>`)).join('')}</div>`;}
+function boardOptions(){return `<div data-scroll-region="appearance-boards" class="asset-grid board-options" role="group" aria-label="Board designs">${variants.map(v=>tileChoice('board',v,colorNames[v],`<span class="board-swatch textured-swatch zoom-two" style="--board-image:url('${boardSrc(v)}')"></span>`)).join('')}</div>`;}
+function pieceOptions(){return `<div data-scroll-region="appearance-pieces" class="asset-grid piece-options" role="group" aria-label="Piece designs">${pieceSets.map(id=>tileChoice('pieces',id,`${niceName(id)} pieces`,`<span class="piece-swatch">${pieceHTML({type:'n',color:'w'},{set:id})}</span>`)).join('')}</div>`;}
+function bgOptions(){return `<div data-scroll-region="appearance-background" class="asset-grid bg-options" role="group" aria-label="Background designs">${[['standard','Standard'],['felt','Felt green'],['midnight','Midnight'],['wood','Woodgrain'],['studio','Studio light']].map(([id,name])=>tileChoice('background',id,name,`<span class="bg-swatch bg-${id}"></span>`)).join('')}</div>`;}
 function presetOptions(){
   const look=currentAppearance();
-  return `<div class="asset-grid preset-options" role="group" aria-label="Board and piece presets">${appearancePresets.map(([id,board,pieces,background])=>{
+  return `<div data-scroll-region="appearance-presets" class="asset-grid preset-options" role="group" aria-label="Board and piece presets">${appearancePresets.map(([id,board,pieces,background])=>{
     const chosen=look.board===board&&look.pieces===pieces&&look.background===background;
     const samples=[{type:'n',color:'b'},{type:'n',color:'w'},{type:'p',color:'b'},{type:'p',color:'w'}];
     return `<button type="button" class="appearance-tile preset-tile ${chosen?'chosen':''}" data-preset="${id}" aria-label="${esc(niceName(id))} preset" aria-pressed="${chosen}"><span class="preset-swatch" style="--board-image:url('${boardSrc(board)}')">${samples.map(pc=>`<span class="preset-square">${pieceHTML(pc,{set:pieces})}</span>`).join('')}</span>${chosen?`<span class="option-check" aria-hidden="true">${ico('check',13)}</span>`:''}</button>`;
@@ -206,11 +206,8 @@ function presetOptions(){
 // The rest of the page is re-rendered as before, preserving the existing chess UI.
 function refreshAppearance(){
   const old=app.querySelector('.preview-stage .preview-board')?.cloneNode(true);
-  const scroller=app.querySelector('.appearance-choices .asset-grid');
-  const scrollTop=scroller?.scrollTop??0;
+  // render() restores all scrollable regions, including each appearance tab.
   render();
-  const nextScroller=app.querySelector('.appearance-choices .asset-grid');
-  if(nextScroller)nextScroller.scrollTop=scrollTop;
   const next=app.querySelector('.preview-stage .preview-board');
   const stage=app.querySelector('.preview-stage');
   if(!old||!next||!stage||!prefs.animations||prefs.reduceFlash||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -239,7 +236,47 @@ function appSidebar(){const me=getMe();const nav=(id,name,icon)=>`<button class=
 function header(){const me=getMe(),dashboardTitle=page==='home'?'Discover chess':pages[page];const breadcrumb=page==='play'?'PLAY CHESS':page==='game'?'YOUR GAME':page==='settings'?'PREFERENCES':page==='profile'?'YOUR CLUB PROFILE':page==='home'?'WELCOME HOME':'CHESS CLUB';return `<header class="page-header"><div><div class="eyebrow">${breadcrumb}</div><h1>${dashboardTitle}</h1></div><div class="header-actions">${me?`<div class="header-rating">${ico('trophy',17)} <strong>${me.rating}</strong> Elo</div>`:''}<button class="header-person" data-page="${me?'profile':'login'}" aria-label="Profile">${userAvatar(me?.name||'Guest')}</button></div></header>`;}
 function toast(){return notice?`<div class="toast" role="status">${ico('sparkle',18)} <span>${esc(notice)}</span><button data-do="dismiss" aria-label="Dismiss notification">${ico('close',16)}</button></div>`:'';}
 function promotionChooser(){if(!promotionMoves)return '';return `<div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Choose promotion piece"><div class="promotion-dialog"><h2>Promote your pawn</h2><p>Select the piece you'd like to promote to.</p><div class="promotion-choices">${promotionMoves.map((m,i)=>`<button data-promote="${i}">${pieceHTML({type:m.promotion,color:c.turn()})}<small>${({q:'Queen',r:'Rook',b:'Bishop',n:'Knight'})[m.promotion]}</small></button>`).join('')}</div>${click('cancelPromotion','Cancel','subdued-btn')}</div></div>`;}
-function render(){const oldBoard=app.querySelector('#main-board'),oldPage=renderedPage,oldFen=lastRenderedFen,oldRects=new Map();if(oldBoard)oldBoard.querySelectorAll('[data-piece]').forEach(el=>oldRects.set(el.dataset.piece,el.getBoundingClientRect()));const me=getMe(),games=state?.games||[],mine=games.filter(g=>[g.white,g.black].includes(me?.name));let content='';
+// Keep independently scrolled menus at their previous offsets across a DOM refresh.
+// Each appearance tab has a persistent ID, so switching tabs and returning
+// restores the position for that specific gallery, not another tab's offset.
+const scrollMemory = new Map();
+function scrollableNodes(){
+  return [...app.querySelectorAll('*')].filter(el=>{
+    if(el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1)return false;
+    const css=getComputedStyle(el);
+    return /^(auto|scroll|overlay)$/.test(css.overflowY)||/^(auto|scroll|overlay)$/.test(css.overflowX);
+  });
+}
+function scrollKey(el,pageName){
+  if(el.dataset.scrollRegion)return `region:${el.dataset.scrollRegion}`;
+  // Identical containers on different screens get separate remembered positions.
+  const path=[];
+  for(let node=el;node&&node!==app;node=node.parentElement){
+    const parent=node.parentElement;
+    if(!parent)break;
+    path.unshift(`${node.tagName}:${Array.prototype.indexOf.call(parent.children,node)}`);
+  }
+  return `${pageName}:${path.join('/')}`;
+}
+function rememberScroll(){
+  const previousPage=renderedPage;
+  if(previousPage)for(const el of scrollableNodes()){
+    scrollMemory.set(scrollKey(el,previousPage),{top:el.scrollTop,left:el.scrollLeft});
+  }
+  return {page:previousPage,top:window.scrollY,left:window.scrollX};
+}
+function restoreScroll(previous){
+  for(const el of scrollableNodes()){
+    const saved=scrollMemory.get(scrollKey(el,page));
+    if(saved){el.scrollTop=saved.top;el.scrollLeft=saved.left;}
+  }
+  // Only restore document scroll for a redraw of the SAME page.
+  // Real navigation should still start at the new page's top.
+  if(previous.page===page){
+    window.scrollTo({top:previous.top,left:previous.left,behavior:'instant'});
+  }
+}
+function render(){const previousScroll=rememberScroll();const oldBoard=app.querySelector('#main-board'),oldPage=renderedPage,oldFen=lastRenderedFen,oldRects=new Map();if(oldBoard)oldBoard.querySelectorAll('[data-piece]').forEach(el=>oldRects.set(el.dataset.piece,el.getBoundingClientRect()));const me=getMe(),games=state?.games||[],mine=games.filter(g=>[g.white,g.black].includes(me?.name));let content='';
 if(page==='home')content=dashboard();
 else if(page==='play'||page==='online')content=boardLayout('preview');
 else if(page==='game'||page==='review')content=boardLayout(page);
@@ -253,7 +290,7 @@ else if(page==='learn')content=learnView();
 else if(page==='login'||page==='register')content=authView();
 const isAuth=page==='login'||page==='register';document.body.dataset.background=prefs.background;document.documentElement.dataset.motion=prefs.animationStyle;document.documentElement.classList.toggle('no-motion',!prefs.animations||prefs.reduceFlash);document.documentElement.classList.toggle('sidebar-small',localStorage.getItem('rook-sidebar')==='small');
 app.innerHTML=`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content ${oldPage!==page?'enter':''}">${content}</div></main>${toast()}${promotionChooser()}<div id="celebration-root"></div>`;
-renderedPage=page;lastRenderedFen=c.fen();updateClocks();
+renderedPage=page;lastRenderedFen=c.fen();restoreScroll(previousScroll);updateClocks();
 if(oldPage===page&&oldFen!==lastRenderedFen&&!analysis&&prefs.animations&&!prefs.reduceFlash&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){const m=c.history({verbose:true}).at(-1),el=m&&app.querySelector(`[data-piece="${m.to}"]`),from=m&&oldRects.get(m.from);if(el&&from){const to=el.getBoundingClientRect();el.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(1.04)`},{transform:'translate(0,0) scale(1)'}],{duration:prefs.animationStyle==='snappy'?170:prefs.animationStyle==='soft'?360:prefs.animationStyle==='elastic'?530:330,easing:prefs.animationStyle==='soft'?'cubic-bezier(.2,.6,.2,1)':'cubic-bezier(.16,1.35,.4,1)'});}}
 }
 
