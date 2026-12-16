@@ -206,3 +206,50 @@ main{margin-left:182px;min-height:100vh;padding:28px clamp(22px,4vw,54px) 56px}.
 @media(max-width:800px){.challenge-hero{flex-direction:column}.challenge-play-layout{grid-template-columns:1fr;max-width:650px}.challenge-info{width:100%}.challenge-card-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:540px){.challenge-hero{padding:17px}.challenge-hero h2{font-size:25px}.challenge-hero-stats{gap:5px}.challenge-hero-stats>span{min-width:0;padding:9px 3px}.challenge-hero-stats strong{font-size:18px}.challenge-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.challenge-tabs .challenge-tab{min-height:42px;font-size:12px}.challenge-library{padding:10px}.challenge-card-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-height:223px}.challenge-card{min-height:76px;padding:10px}.challenge-play-layout{grid-template-columns:1fr}.challenge-info{padding:15px}}
 @media(prefers-reduced-motion:reduce){.challenge-card,.challenge-tabs .challenge-tab{transition:none}}
+
+
+/* Rookhouse 4.0 — true-square responsive play boards.
+   The old max-height compressed an 8x8 board into a rectangle.
+   Constrain the *width* with viewport height instead, then let aspect-ratio
+   determine height so all 64 squares remain square. */
+.play-grid{
+  --board-fit-size:clamp(260px,calc(100dvh - 184px),780px);
+  width:100%;
+  max-width:calc(var(--board-fit-size) + 370px);
+  margin-inline:auto;
+  grid-template-columns:minmax(0,1fr) minmax(265px,350px);
+  gap:18px;
+  align-items:start;
+}
+.play-grid .game-main{min-width:0;width:100%}
+.play-grid .board-main{
+  box-sizing:border-box;
+  width:100%;
+  height:auto;
+  min-width:0;
+  min-height:0;
+  max-height:none;
+  aspect-ratio:1 / 1;
+  grid-template-columns:repeat(8,minmax(0,1fr));
+  grid-template-rows:repeat(8,minmax(0,1fr));
+}
+.play-grid .board-main>.square{
+  box-sizing:border-box;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  aspect-ratio:1 / 1;
+}
+@media(max-width:850px){
+  .play-grid{
+    grid-template-columns:minmax(0,1fr);
+    width:100%;
+    max-width:min(100%,var(--board-fit-size));
+    justify-items:stretch;
+  }
+  .play-grid .playpanel{width:100%;min-width:0}
+}
+@media(max-width:720px){
+  .play-grid{gap:12px}
+}
