@@ -155,3 +155,54 @@ main{margin-left:182px;min-height:100vh;padding:28px clamp(22px,4vw,54px) 56px}.
 .below-board>span{min-width:0;flex:1}
 .below-board>button{flex-shrink:0}
 @media(max-width:530px){.below-board{flex-wrap:wrap}.below-board>span{width:100%;flex-basis:100%}}
+
+/* Rookhouse 3.9 — challenges, puzzle modes, personal progress. */
+.challenge-hero{max-width:1140px;margin:0 auto 13px;padding:24px 26px;border:1px solid #42523d;border-radius:11px;background:radial-gradient(circle at 94% -8%,#80a8533a,transparent 46%),linear-gradient(125deg,#293728,#222720 68%);display:flex;justify-content:space-between;align-items:center;gap:16px;min-width:0}
+.challenge-hero h2{font-size:clamp(25px,3vw,35px);margin:6px 0 7px;letter-spacing:-.7px}
+.challenge-hero p{max-width:560px;margin:0;color:#c0cbb8;font-size:13px;line-height:1.5}
+.challenge-hero-stats{display:grid;grid-template-columns:repeat(3,auto);gap:12px;flex-shrink:0}
+.challenge-hero-stats>span{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;gap:3px 7px;min-width:90px;padding:12px 10px;background:#101b1499;border:1px solid #617c5055;border-radius:9px}
+.challenge-hero-stats .ico{color:#a9d180}.challenge-hero-stats strong{font-size:22px;line-height:1;font-variant-numeric:tabular-nums}.challenge-hero-stats small{grid-column:1/-1;text-align:center;font-size:10px;color:#afbfaa}
+.challenge-tabs{max-width:1140px;margin:0 auto 14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.challenge-tabs .challenge-tab{display:flex;justify-content:center;align-items:center;gap:9px;min-height:47px;background:#2c2f2a;border:1px solid #424b3d;border-radius:7px;color:#cecfc7;font-weight:750;font-size:13px;transition:background .2s,border .2s,transform .32s var(--spring),box-shadow .2s}
+.challenge-tabs .challenge-tab:hover{background:#394636;transform:translateY(-2px)}
+.challenge-tabs .challenge-tab.active{border-color:#9acc6b;background:#3a4a32;color:#e0f7c5;box-shadow:inset 0 2px #8dc36b}
+.challenge-library{max-width:1140px;margin:0 auto 15px;border:1px solid #383d34;background:#242723;border-radius:10px;padding:14px 14px 13px;min-width:0}
+.challenge-filter-row{display:flex;gap:7px;overflow:auto;scrollbar-width:thin;padding:0 0 9px}
+.challenge-filter{background:#373a33;border:1px solid #484d43;color:#b7b8b0;border-radius:5px;font-size:11px;font-weight:700;white-space:nowrap;padding:8px 12px;flex-shrink:0;transition:background .2s,border-color .2s}
+.challenge-filter.chosen{background:#465c38;color:#e1f7ca;border-color:#90c16d}.challenge-filter:hover{background:#505b46}
+.challenge-card-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-height:194px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:4px 6px 7px 1px}
+.challenge-card{display:grid;grid-template-columns:1fr auto;gap:5px;text-align:left;align-content:space-between;min-height:92px;background:#31342f;border:1px solid #454c41;border-radius:7px;padding:11px 12px;min-width:0;transition:transform .4s var(--spring),border-color .24s,background .24s,box-shadow .24s}
+.challenge-card:hover{background:#3b4736;border-color:#74925c;transform:translateY(-2px) scale(1.01)}
+.challenge-card.active{background:#41583a;border-color:#9ccf6d;box-shadow:0 0 0 1px #92bb71}
+.challenge-card.solved .challenge-card-mark{color:#a0d477}
+.challenge-card-number{font-size:11px;color:#a6b09d;font-weight:850;letter-spacing:.08em}.challenge-card-mark{color:#8f9689}
+.challenge-card-title{grid-column:1/-1;font-size:12px;font-weight:850;line-height:1.23;overflow-wrap:anywhere;color:#f4f2e9}
+.challenge-card small{grid-column:1/-1;font-size:10px;color:#b7baab}
+.challenge-play-layout{max-width:1140px;margin:0 auto;display:grid;grid-template-columns:minmax(300px,670px) minmax(260px,345px);gap:20px;align-items:start;justify-content:center}
+.challenge-board-wrap{min-width:0}.challenge-board-wrap .board-main{width:100%;max-height:none}.challenge-board-wrap .player{height:49px}.challenge-board-wrap .board .square:disabled{cursor:default}
+.challenge-info{min-height:0;padding:19px 18px 16px;display:flex;flex-direction:column;gap:13px;border:1px solid #3e453a;border-radius:7px}
+.challenge-info-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.challenge-info-top .eyebrow{font-size:10px;color:#bada9b}
+.challenge-level{padding:5px 8px;border-radius:4px;background:#3b4936;font-size:10px;font-weight:850;color:#c7e5b2}
+.challenge-level.level-medium{background:#554b2d;color:#ecdca5}.challenge-level.level-hard{background:#533a37;color:#edb2a9}
+.challenge-info h2{font-size:24px;margin:0;line-height:1.15}.challenge-info>p{font-size:12px;margin:-5px 0 1px}
+.challenge-progress{display:flex;justify-content:space-between;gap:7px;font-size:11px;color:#c7c9bd;font-weight:750;background:#333731;padding:10px;border-radius:5px}
+.challenge-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.challenge-metrics>div{display:grid;gap:6px;align-content:center;min-height:67px;text-align:center;border-radius:5px;background:#343d30}
+.challenge-metrics small{font-size:10px;color:#c9cbbb}.challenge-metrics strong{font-size:24px;color:#b9e18c;line-height:1}
+.challenge-timer{background:#282f24;padding:14px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.challenge-timer>span{display:flex;gap:8px;align-items:center;font-size:12px;color:#cbdbc3}.challenge-timer strong{font-family:Outfit,sans-serif;font-size:23px;font-variant-numeric:tabular-nums;color:#e5f4cf}
+.challenge-feedback{padding:14px 12px;display:flex;align-items:flex-start;gap:12px;background:#363d31;border-left:3px solid #a1b17a;border-radius:5px;min-height:86px}
+.challenge-feedback .ico{flex-shrink:0;margin-top:2px;color:#bcdb99}.challenge-feedback>span{display:grid;gap:6px;min-width:0}
+.challenge-feedback strong{font-size:13px}.challenge-feedback small{font-size:12px;color:#cdd3c3;line-height:1.45}
+.challenge-feedback.success{background:#304b34;border-color:#83d19b}.challenge-feedback.success .ico{color:#9ce3ad}
+.challenge-feedback.finished{background:#514533;border-color:#e7bd79}
+.challenge-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.challenge-actions button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:39px;font-size:12px}
+.challenge-actions .full,.challenge-actions p,.challenge-actions .challenge-daily-done{grid-column:1/-1}
+.challenge-actions p{margin:0}.challenge-daily-done{display:flex;gap:7px;align-items:center;justify-content:center;background:#36513a;padding:11px;color:#bdeaa8;font-weight:750;font-size:12px;border-radius:5px}
+.challenge-finale{background:#364331;border-radius:5px;padding:15px;text-align:center}.challenge-finale strong{font-size:21px;color:#d5f3b5}.challenge-finale p{margin:5px 0 0;color:#cbd8be;font-size:12px}
+.challenge-footnote{color:#a7aaa0;font-size:11px;line-height:1.5;margin:3px 0 0!important}
+@media(max-width:1020px){.challenge-hero{align-items:stretch}.challenge-hero-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.challenge-hero-stats>span{min-width:76px}.challenge-play-layout{grid-template-columns:minmax(280px,1fr) minmax(245px,.72fr);gap:12px}.challenge-card-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:800px){.challenge-hero{flex-direction:column}.challenge-play-layout{grid-template-columns:1fr;max-width:650px}.challenge-info{width:100%}.challenge-card-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:540px){.challenge-hero{padding:17px}.challenge-hero h2{font-size:25px}.challenge-hero-stats{gap:5px}.challenge-hero-stats>span{min-width:0;padding:9px 3px}.challenge-hero-stats strong{font-size:18px}.challenge-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.challenge-tabs .challenge-tab{min-height:42px;font-size:12px}.challenge-library{padding:10px}.challenge-card-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-height:223px}.challenge-card{min-height:76px;padding:10px}.challenge-play-layout{grid-template-columns:1fr}.challenge-info{padding:15px}}
+@media(prefers-reduced-motion:reduce){.challenge-card,.challenge-tabs .challenge-tab{transition:none}}

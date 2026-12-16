@@ -1,0 +1,27 @@
+// Original, hand-authored Rookhouse training positions. The solutions were checked
+// for move legality; mate exercises are also verified to deliver checkmate.
+// Each UCI solution uses from-square, to-square and optional promotion piece.
+export const challenges = [
+  {id:'m01',category:'mate',difficulty:'easy',title:'Fool’s Mate',fen:'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2',solution:'d8h4',hint:'Bring the queen along the long diagonal toward the exposed king.',explanation:'Qh4# exploits the weakened diagonal to the white king.'},
+  {id:'m02',category:'mate',difficulty:'medium',title:'Scholar’s Mate',fen:'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',solution:'h5f7',hint:'The bishop on c4 supports the queen near the black king.',explanation:'Qxf7# is defended by the bishop on c4.'},
+  {id:'m03',category:'mate',difficulty:'easy',title:'Back Rank — White',fen:'6k1/5ppp/8/8/8/8/6PP/R5K1 w - - 0 1',solution:'a1a8',hint:'The king is trapped behind its own pawns.',explanation:'Ra8# delivers a back-rank mate.'},
+  {id:'m04',category:'mate',difficulty:'easy',title:'Back Rank — Black',fen:'r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 1',solution:'a8a1',hint:'Use the open first rank to trap the king.',explanation:'Ra1# controls every escape square along the first rank.'},
+  {id:'m05',category:'mate',difficulty:'medium',title:'Queen and King',fen:'7k/8/5KQ1/8/8/8/8/8 w - - 0 1',solution:'g6g7',hint:'Your king protects a square next to their king.',explanation:'Qg7# is protected by the white king on f6.'},
+  {id:'m06',category:'mate',difficulty:'medium',title:'Promotion Finish',fen:'7k/P7/6K1/8/8/8/8/8 w - - 0 1',solution:'a7a8q',hint:'Push the passed pawn onto the final rank.',explanation:'a8=Q# promotes the pawn and delivers checkmate.'},
+  {id:'m07',category:'mate',difficulty:'hard',title:'Diagonal Infiltration',fen:'k7/8/8/4q3/8/8/5PPP/6K1 b - - 0 1',solution:'e5a1',hint:'The first rank is vulnerable; search the queen’s long diagonal.',explanation:'Qa1# cuts off both escape squares on the first rank.'},
+  {id:'m08',category:'mate',difficulty:'medium',title:'Cornered King',fen:'k7/8/2K5/8/8/1Q6/8/8 w - - 0 1',solution:'b3b7',hint:'Your king helps defend the queen near the corner.',explanation:'Qb7# traps the king in the a8 corner.'},
+  {id:'m09',category:'mate',difficulty:'medium',title:'Mirror Queen Mate',fen:'8/8/6q1/8/8/5k2/8/7K b - - 0 1',solution:'g6g2',hint:'The king on f3 guards the finishing square.',explanation:'Qg2# is supported by the black king.'},
+  {id:'f01',category:'fork',difficulty:'medium',title:'Knight Fork — Queen',fen:'4q3/7k/8/3N4/8/8/8/K7 w - - 0 1',solution:'d5f6',hint:'A knight check can attack the queen at the same time.',explanation:'Nf6+ forks the king on h7 and queen on e8.'},
+  {id:'f02',category:'fork',difficulty:'medium',title:'Knight Fork — Black',fen:'k7/8/8/8/3n4/8/7K/4Q3 b - - 0 1',solution:'d4f3',hint:'Look for a knight move that checks the king and threatens the queen.',explanation:'Nf3+ forks the white king on h2 and queen on e1.'},
+  {id:'f03',category:'fork',difficulty:'easy',title:'Fork the Rook',fen:'r3k3/8/8/1N6/8/8/8/4K3 w q - 0 1',solution:'b5c7',hint:'The knight can check and attack a corner rook.',explanation:'Nc7+ attacks the king on e8 and rook on a8.'},
+  {id:'f04',category:'fork',difficulty:'medium',title:'Counterfork',fen:'4k3/8/8/8/1n6/8/8/R3K3 b Q - 0 1',solution:'b4c2',hint:'Target the king and the rook with the same knight move.',explanation:'Nc2+ checks the king and forks the rook on a1.'},
+  {id:'f05',category:'fork',difficulty:'hard',title:'Fork on e7',fen:'2q3k1/8/8/5N2/8/8/8/6K1 w - - 0 1',solution:'f5e7',hint:'The knight can jump between the king and queen.',explanation:'Ne7+ simultaneously attacks the king on g8 and queen on c8.'},
+  {id:'f06',category:'fork',difficulty:'hard',title:'Fork on e2',fen:'4k3/8/8/8/5n2/8/8/2Q3K1 b - - 0 1',solution:'f4e2',hint:'A knight on e2 can threaten both sides of the bottom rank.',explanation:'Ne2+ forks the white king on g1 and queen on c1.'},
+  {id:'c01',category:'capture',difficulty:'easy',title:'Win the Rook',fen:'4r1k1/5ppp/8/8/B7/8/6PP/6K1 w - - 0 1',solution:'a4e8',hint:'Look along the bishop’s diagonal for an undefended rook.',explanation:'Bxe8 wins the rook.'},
+  {id:'c02',category:'capture',difficulty:'easy',title:'Diagonal Rook Capture',fen:'6k1/8/8/b7/8/8/6PP/4R1K1 b - - 0 1',solution:'a5e1',hint:'A bishop on a5 can travel all the way to the first rank.',explanation:'Bxe1 captures the white rook.'},
+  {id:'c03',category:'capture',difficulty:'easy',title:'Queen on the File',fen:'3q2k1/8/8/8/8/8/6PP/3Q2K1 w - - 0 1',solution:'d1d8',hint:'Both queens share the same open file.',explanation:'Qxd8+ wins the opposing queen.'},
+  {id:'c04',category:'capture',difficulty:'medium',title:'Counter-capture',fen:'3q2k1/8/8/8/8/8/6PP/3Q2K1 b - - 0 1',solution:'d8d1',hint:'Capture the opponent’s queen before it captures yours.',explanation:'Qxd1+ wins the white queen.'},
+  {id:'c05',category:'capture',difficulty:'easy',title:'Rook Exchange',fen:'r5k1/8/8/8/8/8/6PP/R5K1 w - - 0 1',solution:'a1a8',hint:'Two rooks face each other on the open a-file.',explanation:'Rxa8+ captures the black rook with check.'}
+];
+export const challengeCategories={all:'All tactics',mate:'Checkmate',fork:'Knight forks',capture:'Win material'};
+export const challengeDifficulties={all:'All levels',easy:'Beginner',medium:'Intermediate',hard:'Advanced'};
