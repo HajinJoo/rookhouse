@@ -1,10 +1,5 @@
-# SVG Asset Credits
+# Supplied visual assets
 
-The board assets in `public/boards/` come from the user-provided `boards-svg.zip` archive.
+Rookhouse 3.3 incorporates the board and piece image collections from the two user-uploaded files: `pieces.zip` and `boards.zip`. 40 piece themes (480 original PNG files) are copied unchanged under `public/pieces/<theme>/`. 37 board textures are rendered from the uploaded PNG images into size-optimized WebP at `public/boards/<theme>.webp`. Superseded SVG piece and board files from earlier releases were removed.
 
-- Original board geometry: `rect-8x8.svg` — **Uray M. János**, 2013–2014.
-- The SVG source contains an attribution/share-alike Creative Commons notice: “Felhasználási feltételek: Nevezd meg! - Így add tovább! (Creative Commons)”. The wording indicates attribution and share-alike; the original package did not state a specific license version.
-- `rect-8x8-grid.svg` and `rect-8x8-frame.svg` are adapted from the original SVG board geometry. Their squares align to the existing Rookhouse 8×8 chess grid.
-- Standard chess uses the 8×8 layout only. The other SVGs in the archive depict alternate chess variants and are not used because this application does not implement variant movement/rules.
-
-Piece files in `public/pieces/` are from the user-provided `pieces-svg.zip` archive. Confirm that redistribution of the supplied third-party artwork is permitted before publishing publicly.
+These assets were supplied by the user and may have third-party intellectual property protections; using them in a publicly hosted website may require permission from the rights holder. This package does not imply Chess.com affiliation or license.

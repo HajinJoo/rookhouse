@@ -36,23 +36,24 @@ main{margin-left:182px;min-height:100vh;padding:28px clamp(22px,4vw,54px) 56px}.
 /* Micro-interactions use overshoot easing rather than instant panel swaps. */
 .panel-inset,.appearance-layout,.tab-content,.settings-main>section,.profile-stats,.difficulty-choices{animation:panel-pop .4s var(--spring) both}@keyframes panel-pop{from{opacity:.55;transform:translateY(8px) scale(.982)}70%{transform:translateY(-1px) scale(1.004)}to{opacity:1;transform:translateY(0) scale(1)}}
 
-/* Original uploaded rect-8x8 board geometry; clean vector overlays on top of CSS theme palettes. */
-.board.board-frame-grid::after,.board.board-frame-framed::after,
-.board-swatch.board-frame-grid::after,.board-swatch.board-frame-framed::after{
- content:"";position:absolute;inset:0;z-index:5;pointer-events:none;
- background-position:center;background-repeat:no-repeat;background-size:100% 100%;
-}
-.board.board-frame-grid::after,.board-swatch.board-frame-grid::after{background-image:url('/boards/rect-8x8-grid.svg')}
-.board.board-frame-framed::after,.board-swatch.board-frame-framed::after{background-image:url('/boards/rect-8x8-frame.svg')}
-.board-swatch.svg-board-thumb{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;width:100%}
-.svg-board-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.svg-board-option{min-width:0;position:relative;display:grid;align-content:start;gap:7px;padding:10px;text-align:left;background:#2c2c28;border:1px solid #494941;border-radius:7px;transition:transform .34s var(--spring),border-color .25s ease,background .25s ease}
-.svg-board-option:hover{transform:translateY(-3px) scale(1.015);background:#35382f}
-.svg-board-option.chosen{border-color:#9fcc6e;background:#343f30}
-.svg-board-option strong{font-size:12px}
-.svg-board-option small{font-size:10px;color:#aba99f;line-height:1.4}
-.svg-board-note{margin-top:10px;line-height:1.5}
-.svg-board-option .option-check{right:4px;top:4px}
-.svg-board-thumb>i{aspect-ratio:1}
-.promotion-dialog .piece{width:54px;height:54px;object-fit:contain;margin:0 auto}
-@media(max-width:480px){.svg-board-options{grid-template-columns:1fr 1fr}}
+
+/* Official image sets from the supplied PNG archives. The 8x8 texture sits under
+   transparent squares so pieces/last-move highlights remain perfectly aligned. */
+.board.textured-board{background-image:var(--board-image);background-size:100% 100%;background-repeat:no-repeat;background-position:center;background-color:#e6e7dc}
+.board.textured-board>.square,.board.textured-board>.tiny-square{background:transparent}
+.board.textured-board>.square:hover{background:rgba(255,255,255,.075)}
+.board.textured-board .square.selected:after{background:#f4e78655}
+.board.textured-board .square.last:after{background:#f4da5555}
+.board-swatch.textured-swatch{background-image:var(--board-image);background-size:100% 100%;background-repeat:no-repeat;background-position:center;aspect-ratio:1;display:block;width:100%;border-radius:3px}
+.preview-board{grid-template-columns:repeat(8,minmax(0,1fr))}
+.preview-board .piece{width:84%;height:84%}
+.piece-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:485px;overflow-y:auto;overscroll-behavior:contain;padding-right:5px}
+.piece-swatch>.piece{width:40%;height:76%;max-height:68px;object-fit:contain}
+.piece,.piece.w,.piece.b{color:initial;-webkit-text-stroke:0;filter:none;object-fit:contain}
+.piece{width:88%;height:88%;aspect-ratio:1;display:block;pointer-events:auto;user-select:none;touch-action:none;position:relative;z-index:2;cursor:grab;transition:transform .18s ease,opacity .18s ease}
+.piece:active{cursor:grabbing}.piece.dragging{opacity:.45}
+.piece-swatch{min-height:68px;background:#788e75}
+.promotion-dialog .piece{width:60px;height:60px;margin:0 auto}
+@media(max-width:560px){.piece-options{grid-template-columns:repeat(2,minmax(0,1fr));max-height:360px}}
+.board-options{max-height:485px;overflow-y:auto;overscroll-behavior:contain;padding-right:5px}
+.board.textured-board>.square.check-square{background-image:radial-gradient(ellipse,#c64245bb 0%,transparent 76%)}
