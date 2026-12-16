@@ -120,6 +120,10 @@ invitationRoot.setAttribute('aria-live','polite');
 document.body.appendChild(invitationRoot);
 let invitationCenterOpen=false, invitationOwner='', invitationSignature='';
 let hiddenInvitationIds=new Set();
+const invitationExpires=new Map();
+const invitationToastDurationMs=10000;
+const invitationExitDurationMs=320;
+let invitationTimer=null;
 const incomingInvitations=()=>{
   const username=getMe()?.name;
   return username?(state?.challenges||[]).filter(ch=>ch.to===username&&/^[a-f0-9]{24}$/.test(ch.id)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)):[];
@@ -131,10 +135,20 @@ function refreshInvitationNotifications(){
     hiddenInvitationIds.clear();
     invitationCenterOpen=false;
     invitationSignature='';
+    invitationExpires.clear();
   }
+  clearTimeout(invitationTimer);
+  invitationTimer=null;
   const incoming=incomingInvitations();
+  const now=Date.now();
   const liveIds=new Set(incoming.map(ch=>ch.id));
   for(const id of hiddenInvitationIds)if(!liveIds.has(id))hiddenInvitationIds.delete(id);
+  for(const id of invitationExpires.keys())if(!liveIds.has(id))invitationExpires.delete(id);
+  for(const invite of incoming){
+    if(!invitationExpires.has(invite.id))invitationExpires.set(invite.id,now+invitationToastDurationMs);
+  }
+  const boundaries=[...invitationExpires.values()].flatMap(expires=>[expires,expires+invitationExitDurationMs]).filter(t=>t>now+2);
+  if(boundaries.length)invitationTimer=setTimeout(refreshInvitationNotifications,Math.max(16,Math.min(...boundaries)-now+6));
   const bell=app.querySelector('[data-do="toggleNotifications"]');
   if(bell){
     bell.setAttribute('aria-label',`${incoming.length} pending game ${incoming.length===1?'challenge':'challenges'}. Open notifications`);
@@ -144,13 +158,15 @@ function refreshInvitationNotifications(){
     if(badge){badge.textContent=String(incoming.length>9?'9+':incoming.length);badge.hidden=incoming.length===0;}
   }
   // Never interrupt typing or a live chessboard; this root is independently updated.
-  const visible=(invitationCenterOpen?incoming:incoming.filter(ch=>!hiddenInvitationIds.has(ch.id))).slice(0,invitationCenterOpen?12:2);
-  const signature=JSON.stringify([username,invitationCenterOpen,incoming.map(ch=>[ch.id,ch.minutes,ch.increment,ch.rated,ch.from]),visible.map(ch=>ch.id)]);
+  // A toast is shown for ten seconds, then slides off the screen.
+  // The bell retains all outstanding challenges until accepted or declined.
+  const visible=(invitationCenterOpen?incoming:incoming.filter(ch=>!hiddenInvitationIds.has(ch.id)&&now<(invitationExpires.get(ch.id)||0)+invitationExitDurationMs)).slice(0,invitationCenterOpen?12:2);
+  const signature=JSON.stringify([username,invitationCenterOpen,incoming.map(ch=>[ch.id,ch.minutes,ch.increment,ch.rated,ch.from]),visible.map(ch=>[ch.id,!invitationCenterOpen&&now>=(invitationExpires.get(ch.id)||0)])]);
   if(signature===invitationSignature)return;
   invitationSignature=signature;
   if(!username){invitationRoot.innerHTML='';return;}
   if(!invitationCenterOpen&&!visible.length){invitationRoot.innerHTML='';return;}
-  const card=ch=>`<article class="invite-alert" data-invitation-id="${ch.id}"><div class="invite-alert-top"><div class="invite-avatar">${esc((ch.from||'?').slice(0,1).toUpperCase())}</div><div class="invite-alert-heading"><span>GAME INVITATION</span><strong>${esc(ch.from)} challenged you!</strong></div><button class="invite-close" type="button" data-invite-hide="${ch.id}" aria-label="Hide invitation from ${esc(ch.from)}">${ico('close',17)}</button></div><div class="invite-alert-details"><span>${ico('clock',15)} ${esc(timeName(ch.minutes,ch.increment))}</span><span>${ch.rated?'Rated':'Casual'} game</span></div><div class="invite-alert-actions"><button class="primary" data-invite-accept="${ch.id}" type="button">${ico('check',16)} Accept</button><button class="subdued-btn" data-invite-decline="${ch.id}" type="button">Decline</button></div></article>`;
+  const card=ch=>`<article class="invite-alert ${!invitationCenterOpen&&now>=(invitationExpires.get(ch.id)||0)?'invite-leaving':''}" data-invitation-id="${ch.id}"><div class="invite-alert-top"><div class="invite-avatar">${esc((ch.from||'?').slice(0,1).toUpperCase())}</div><div class="invite-alert-heading"><span>GAME INVITATION</span><strong>${esc(ch.from)} challenged you!</strong></div><button class="invite-close" type="button" data-invite-hide="${ch.id}" aria-label="Hide invitation from ${esc(ch.from)}">${ico('close',17)}</button></div><div class="invite-alert-details"><span>${ico('clock',15)} ${esc(timeName(ch.minutes,ch.increment))}</span><span>${ch.rated?'Rated':'Casual'} game</span></div><div class="invite-alert-actions"><button class="primary" data-invite-accept="${ch.id}" type="button">${ico('check',16)} Accept</button><button class="subdued-btn" data-invite-decline="${ch.id}" type="button">Decline</button></div></article>`;
   invitationRoot.innerHTML=`<aside class="invite-stack ${invitationCenterOpen?'invite-center-open':''}" role="region" aria-label="Chess game invitations">${invitationCenterOpen?`<div class="invite-center-header"><strong>${ico('bell',18)} Game invitations <span>${incoming.length}</span></strong><button type="button" class="invite-close" data-invite-toggle="true" aria-label="Close notifications">${ico('close',17)}</button></div>`:''}${visible.length?visible.map(card).join(''):(invitationCenterOpen?`<div class="invite-empty">${ico('check',24)}<strong>All caught up</strong><small>No pending game invitations.</small></div>`:'')}${!invitationCenterOpen&&incoming.length>visible.length?`<button class="invite-more" type="button" data-invite-toggle="true">View all ${incoming.length} invitations ${ico('arrow',14)}</button>`:''}</aside>`;
 }
 invitationRoot.addEventListener('click',async event=>{
