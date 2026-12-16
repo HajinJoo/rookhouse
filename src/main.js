@@ -92,6 +92,7 @@ const iconPaths={
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>',
  medal:'<circle cx="12" cy="15" r="6"/><path d="m8 2 2 7m6-7-2 7"/>',
  eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+ bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 10h18c0-2-3-3-3-10"/><path d="M10 21h4"/>',
  search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
  trophy:'<path d="M6 3h12v5a6 6 0 0 1-12 0V3Zm0 2H2v3a4 4 0 0 0 5 4m11-7h4v3a4 4 0 0 1-5 4M12 14v6m-5 1h10"/>',
  menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
@@ -109,6 +110,63 @@ const click=(action,label,extra='')=>`<button type="button" class="${extra}" dat
 const pill=(text,extra='')=>`<span class="pill ${extra}">${text}</span>`;
 const current=()=>state?.games?.find(g=>g.id===gameId);
 const getMe=()=>state?.me;
+
+// Actionable challenge notifications live outside #app so game or settings redraws
+// cannot interrupt their entrance animation, buttons or focus. Supabase is the source
+// of truth: a dismissed notification remains available in the bell and challenge list.
+const invitationRoot=document.createElement('div');
+invitationRoot.id='rookhouse-invitation-notifications';
+invitationRoot.setAttribute('aria-live','polite');
+document.body.appendChild(invitationRoot);
+let invitationCenterOpen=false, invitationOwner='', invitationSignature='';
+let hiddenInvitationIds=new Set();
+const incomingInvitations=()=>{
+  const username=getMe()?.name;
+  return username?(state?.challenges||[]).filter(ch=>ch.to===username&&/^[a-f0-9]{24}$/.test(ch.id)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)):[];
+};
+function refreshInvitationNotifications(){
+  const username=getMe()?.name||'';
+  if(username!==invitationOwner){
+    invitationOwner=username;
+    hiddenInvitationIds.clear();
+    invitationCenterOpen=false;
+    invitationSignature='';
+  }
+  const incoming=incomingInvitations();
+  const liveIds=new Set(incoming.map(ch=>ch.id));
+  for(const id of hiddenInvitationIds)if(!liveIds.has(id))hiddenInvitationIds.delete(id);
+  const bell=app.querySelector('[data-do="toggleNotifications"]');
+  if(bell){
+    bell.setAttribute('aria-label',`${incoming.length} pending game ${incoming.length===1?'challenge':'challenges'}. Open notifications`);
+    bell.setAttribute('aria-expanded',String(invitationCenterOpen));
+    bell.classList.toggle('has-invites',incoming.length>0);
+    const badge=bell.querySelector('.invite-badge');
+    if(badge){badge.textContent=String(incoming.length>9?'9+':incoming.length);badge.hidden=incoming.length===0;}
+  }
+  // Never interrupt typing or a live chessboard; this root is independently updated.
+  const visible=(invitationCenterOpen?incoming:incoming.filter(ch=>!hiddenInvitationIds.has(ch.id))).slice(0,invitationCenterOpen?12:2);
+  const signature=JSON.stringify([username,invitationCenterOpen,incoming.map(ch=>[ch.id,ch.minutes,ch.increment,ch.rated,ch.from]),visible.map(ch=>ch.id)]);
+  if(signature===invitationSignature)return;
+  invitationSignature=signature;
+  if(!username){invitationRoot.innerHTML='';return;}
+  if(!invitationCenterOpen&&!visible.length){invitationRoot.innerHTML='';return;}
+  const card=ch=>`<article class="invite-alert" data-invitation-id="${ch.id}"><div class="invite-alert-top"><div class="invite-avatar">${esc((ch.from||'?').slice(0,1).toUpperCase())}</div><div class="invite-alert-heading"><span>GAME INVITATION</span><strong>${esc(ch.from)} challenged you!</strong></div><button class="invite-close" type="button" data-invite-hide="${ch.id}" aria-label="Hide invitation from ${esc(ch.from)}">${ico('close',17)}</button></div><div class="invite-alert-details"><span>${ico('clock',15)} ${esc(timeName(ch.minutes,ch.increment))}</span><span>${ch.rated?'Rated':'Casual'} game</span></div><div class="invite-alert-actions"><button class="primary" data-invite-accept="${ch.id}" type="button">${ico('check',16)} Accept</button><button class="subdued-btn" data-invite-decline="${ch.id}" type="button">Decline</button></div></article>`;
+  invitationRoot.innerHTML=`<aside class="invite-stack ${invitationCenterOpen?'invite-center-open':''}" role="region" aria-label="Chess game invitations">${invitationCenterOpen?`<div class="invite-center-header"><strong>${ico('bell',18)} Game invitations <span>${incoming.length}</span></strong><button type="button" class="invite-close" data-invite-toggle="true" aria-label="Close notifications">${ico('close',17)}</button></div>`:''}${visible.length?visible.map(card).join(''):(invitationCenterOpen?`<div class="invite-empty">${ico('check',24)}<strong>All caught up</strong><small>No pending game invitations.</small></div>`:'')}${!invitationCenterOpen&&incoming.length>visible.length?`<button class="invite-more" type="button" data-invite-toggle="true">View all ${incoming.length} invitations ${ico('arrow',14)}</button>`:''}</aside>`;
+}
+invitationRoot.addEventListener('click',async event=>{
+  const button=event.target.closest('button');if(!button)return;
+  const data=button.dataset;
+  if(data.inviteToggle){invitationCenterOpen=!invitationCenterOpen;refreshInvitationNotifications();return;}
+  if(data.inviteHide){hiddenInvitationIds.add(data.inviteHide);if(invitationCenterOpen)invitationCenterOpen=false;refreshInvitationNotifications();return;}
+  const id=data.inviteAccept||data.inviteDecline;
+  if(!id||!incomingInvitations().some(ch=>ch.id===id))return;
+  // Close the notification drawer when taking an action, so it never covers the game.
+  invitationCenterOpen=false;
+  button.disabled=true;
+  try{await action(data.inviteAccept?'accept':'decline',{challenge:id});}
+  finally{button.disabled=false;refreshInvitationNotifications();}
+});
+
 let token=localStorage.getItem('rook-token'),state=null,gameId=null,mode='local',c=new Chess(),selected=null,flip=false,notice='',busy=false;
 let page='home',renderedPage='',lastRenderedFen='',gameTab='new',profileTab='overview',settingsSection='board',appearanceTab='boards',timeExpanded=true,advancedTimeExpanded=false,showVariants=false;
 let botLevel=2,botSide='b',botTimer=null,analysis=null,reviewIndex=-1,authName='',authPassword='',friendDraft='',targetDraft='',friendSearch='',promotionMoves=null;
@@ -222,7 +280,7 @@ function showAcceptedGame(){
   return false;
 }
 
-async function api(action,data={}){const r=await fetch('/api/club',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...data})});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');if(j.token){token=j.token;localStorage.setItem('rook-token',token);}state=j;return j;}
+async function api(action,data={}){const r=await fetch('/api/club',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...data})});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');if(j.token){token=j.token;localStorage.setItem('rook-token',token);}state=j;refreshInvitationNotifications();return j;}
 function resultPerspective(){
   const r=result();if(!r||r==='draw')return {kind:'draw',side:null,headline:'Game drawn'};
   let yourSide=null;
@@ -327,9 +385,12 @@ async function action(a,d={}){
       openChallenge(response.challengeId);
     }else if(a==='friend'){
       notice='Friend added to your list.';
-    }else if(a==='cancel_challenge'||a==='decline'){
+    }else if(a==='cancel_challenge'){
       notice='Invitation closed.';
       navigate('play');
+    }else if(a==='decline'){
+      notice='Challenge declined.';
+      if(page==='waiting'&&activeChallengeId===d.challenge)navigate('play');
     }
     if(page==='waiting'&&showAcceptedGame())return;
     sync();
@@ -644,7 +705,7 @@ function tileChoice(type,id,label,body){
 }
 function boardOptions(){return `<div data-scroll-region="appearance-boards" class="asset-grid board-options" role="group" aria-label="Board designs">${variants.map(v=>tileChoice('board',v,colorNames[v],`<span class="board-swatch textured-swatch zoom-two" style="--board-image:url('${boardSrc(v)}')"></span>`)).join('')}</div>`;}
 function pieceOptions(){return `<div data-scroll-region="appearance-pieces" class="asset-grid piece-options" role="group" aria-label="Piece designs">${pieceSets.map(id=>tileChoice('pieces',id,`${niceName(id)} pieces`,`<span class="piece-swatch">${pieceHTML({type:'n',color:'w'},{set:id})}</span>`)).join('')}</div>`;}
-function bgOptions(){return `<div data-scroll-region="appearance-background" class="asset-grid bg-options" role="group" aria-label="Background designs">${[['standard','Standard'],['felt','Felt green'],['midnight','Midnight'],['wood','Woodgrain'],['studio','Studio light']].map(([id,name])=>tileChoice('background',id,name,`<span class="bg-swatch bg-${id}"></span>`)).join('')}</div>`;}
+function bgOptions(){return `<div data-scroll-region="appearance-background" class="asset-grid bg-options" role="group" aria-label="Background designs">${[['standard','Standard'],['felt','Felt green'],['midnight','Midnight'],['wood','Woodgrain'],['studio','Studio light'],['creation','Creation hands'],['focus','Tournament focus'],['street','Street hype']].map(([id,name])=>tileChoice('background',id,name,`<span class="bg-swatch bg-${id}"></span>`)).join('')}</div>`;}
 function presetOptions(){
   const look=currentAppearance();
   return `<div data-scroll-region="appearance-presets" class="asset-grid preset-options" role="group" aria-label="Board and piece presets">${appearancePresets.map(([id,board,pieces,background])=>{
@@ -704,7 +765,7 @@ function puzzleView(){
 }
 function learnView(){return `<div class="learn-hero"><div><div class="eyebrow">LEARN THE GAME</div><h1>One good idea at a time.</h1><p>Keep the basics close and practice by playing.</p>${go('puzzles','Try a tactical puzzle','primary')}</div><div class="learn-illustration">♚</div></div><div class="learning-grid">${[['♟','Control the center','Central squares give your pieces more influence.'],['♘','Develop your pieces','Bring knights and bishops into active positions early.'],['♔','Keep your king safe','Castling often helps protect your king.'],['♜','Look for tactics','Checks, captures and threats reveal opportunities.']].map(([i,t,d])=>`<div class="learn-card"><span>${i}</span><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>`;}
 function appSidebar(){const me=getMe();const nav=(id,name,icon)=>`<button class="nav-link ${page===id?'active':''}" data-page="${id}">${ico(icon,20)}<span>${name}</span></button>`;return `<aside class="sidebar"><div class="sidebar-head"><button class="brand" data-page="home"><span class="brand-icon">♜</span>Rookhouse<span class="brand-dot">.</span></button><button class="sidebar-collapse" data-do="toggleSidebar" aria-label="Collapse sidebar">${ico('menu',18)}</button></div><nav class="sidebar-links">${nav('play','Play','play')}${nav('puzzles','Puzzles','puzzle')}${nav('learn','Learn','learn')}<div class="nav-divider"></div>${nav('settings','Settings','settings')}</nav><div class="sidebar-foot">${me?`<button class="sidebar-profile" data-page="profile">${userAvatar(me.name)}<span><strong>${esc(me.name)}</strong><small>${me.rating} Elo</small></span>${ico('chevron',14)}</button>`:`<div class="guest-foot">${go('login','Sign in','primary full')}${go('register','Create account','subdued-btn full')}</div>`}<div class="footer-icons">${go('home',ico('home',18),'icon-btn')}${go('friends',ico('friend',18),'icon-btn')}${go('settings',ico('settings',18),'icon-btn')}${me?click('logout',ico('logout',18),'icon-btn'):''}</div></div></aside>`;}
-function header(){const me=getMe(),dashboardTitle=page==='home'?'Discover chess':pages[page];const breadcrumb=page==='play'?'PLAY CHESS':page==='game'?'YOUR GAME':page==='settings'?'PREFERENCES':page==='profile'?'YOUR CLUB PROFILE':page==='home'?'WELCOME HOME':'CHESS CLUB';return `<header class="page-header"><div><div class="eyebrow">${breadcrumb}</div><h1>${dashboardTitle}</h1></div><div class="header-actions">${me?`<div class="header-rating">${ico('trophy',17)} <strong>${me.rating}</strong> Elo</div>`:''}<button class="header-person" data-page="${me?'profile':'login'}" aria-label="Profile">${userAvatar(me?.name||'Guest')}</button></div></header>`;}
+function header(){const me=getMe(),dashboardTitle=page==='home'?'Discover chess':pages[page];const breadcrumb=page==='play'?'PLAY CHESS':page==='game'?'YOUR GAME':page==='settings'?'PREFERENCES':page==='profile'?'YOUR CLUB PROFILE':page==='home'?'WELCOME HOME':'CHESS CLUB';return `<header class="page-header"><div><div class="eyebrow">${breadcrumb}</div><h1>${dashboardTitle}</h1></div><div class="header-actions">${me?`<button class="challenge-bell" type="button" data-do="toggleNotifications" aria-label="Game invitations" aria-expanded="false">${ico('bell',20)}<span class="invite-badge" hidden></span></button>`:''}${me?`<div class="header-rating">${ico('trophy',17)} <strong>${me.rating}</strong> Elo</div>`:''}<button class="header-person" data-page="${me?'profile':'login'}" aria-label="Profile">${userAvatar(me?.name||'Guest')}</button></div></header>`;}
 function toast(){return notice?`<div class="toast" role="status">${ico('sparkle',18)} <span>${esc(notice)}</span><button data-do="dismiss" aria-label="Dismiss notification">${ico('close',16)}</button></div>`:'';}
 function promotionChooser(){if(!promotionMoves)return '';return `<div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Choose promotion piece"><div class="promotion-dialog"><h2>Promote your pawn</h2><p>Select the piece you'd like to promote to.</p><div class="promotion-choices">${promotionMoves.map((m,i)=>`<button data-promote="${i}">${pieceHTML({type:m.promotion,color:c.turn()})}<small>${({q:'Queen',r:'Rook',b:'Bishop',n:'Knight'})[m.promotion]}</small></button>`).join('')}</div>${click('cancelPromotion','Cancel','subdued-btn')}</div></div>`;}
 // Keep independently scrolled menus at their previous offsets across a DOM refresh.
@@ -762,7 +823,7 @@ else if(page==='learn')content=learnView();
 else if(page==='login'||page==='register')content=authView();
 const isAuth=page==='login'||page==='register';document.body.dataset.background=prefs.background;document.documentElement.dataset.motion=prefs.animationStyle;document.documentElement.classList.toggle('no-motion',!prefs.animations||prefs.reduceFlash);document.documentElement.classList.toggle('sidebar-small',localStorage.getItem('rook-sidebar')==='small');
 app.innerHTML=`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content ${oldPage!==page?'enter':''}">${content}</div></main>${toast()}${promotionChooser()}<div id="celebration-root"></div>`;
-renderedPage=page;lastRenderedFen=c.fen();restoreScroll(previousScroll);updateClocks();renderBoardMarkup();
+renderedPage=page;lastRenderedFen=c.fen();restoreScroll(previousScroll);updateClocks();renderBoardMarkup();refreshInvitationNotifications();
 if(page==='game'&&result()&&!gameEndUI.celebrationPlayed){gameEndUI.celebrationPlayed=true;if(resultPerspective().kind==='win')celebrate();}
 if(oldPage===page&&oldFen!==lastRenderedFen&&!analysis&&prefs.animations&&!prefs.reduceFlash&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){const m=c.history({verbose:true}).at(-1),el=m&&app.querySelector(`[data-piece="${m.to}"]`),from=m&&oldRects.get(m.from);if(el&&from){const to=el.getBoundingClientRect();el.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(1.04)`},{transform:'translate(0,0) scale(1)'}],{duration:prefs.animationStyle==='snappy'?170:prefs.animationStyle==='soft'?360:prefs.animationStyle==='elastic'?530:330,easing:prefs.animationStyle==='soft'?'cubic-bezier(.2,.6,.2,1)':'cubic-bezier(.16,1.35,.4,1)'});}}
 }
@@ -797,13 +858,14 @@ if(d.review!==undefined){reviewIndex=Number(d.review);render();return;}
 if(d.promote!==undefined){const chosen=promotionMoves?.[Number(d.promote)];if(chosen)await playChosenMove(chosen);return;}
 switch(d.do){
 case'local':case'bot':return start(d.do);
+case'toggleNotifications':invitationCenterOpen=!invitationCenterOpen;return refreshInvitationNotifications();
 case'toggleVariants':showVariants=!showVariants;return render();
 case'toggleTime':timeExpanded=!timeExpanded;return render();
 case'toggleAdvancedTime':advancedTimeExpanded=!advancedTimeExpanded;return render();
 case'toggleEndMoves':gameEndUI.expanded=!gameEndUI.expanded;return render();
 case'flip':flip=!flip;return render();
 case'cancelPremove':queuedPremove=null;selected=null;return render();
-case'logout':resetGameEnd();queuedPremove=null;resetBoardMarkup();token=null;state=null;localStorage.removeItem('rook-token');clearTimeout(botTimer);mode='local';gameId=null;c=new Chess();analysis=null;selected=null;localResult=null;clock={whiteMs:600000,blackMs:600000,updated:Date.now(),increment:0};return navigate('home');
+case'logout':resetGameEnd();queuedPremove=null;resetBoardMarkup();token=null;state=null;refreshInvitationNotifications();localStorage.removeItem('rook-token');clearTimeout(botTimer);mode='local';gameId=null;c=new Chess();analysis=null;selected=null;localResult=null;clock={whiteMs:600000,blackMs:600000,updated:Date.now(),increment:0};return navigate('home');
 case'friend':return action('friend',{target:slug(friendDraft)});
 case'challenge':if(!getMe()){navigate('login');return;}if(!slug(targetDraft)){notice='Enter your friend’s username, or use Create invitation link.';return render();}return action('challenge',{target:slug(targetDraft),settings:{...settingsFromUI(),minutes:prefs.minutes,increment:prefs.increment}});
 case'challengeLink':if(!getMe()){navigate('login');return;}return action('challenge',{settings:{...settingsFromUI(),minutes:prefs.minutes,increment:prefs.increment}});
@@ -880,7 +942,6 @@ setInterval(()=>{updateClocks();updateChallengeTimer();},250);
 // Guard overlapping requests and automatically enter games accepted by another player.
 setInterval(async()=>{
   if(!token||polling||busy||premoveBusy||['login','register'].includes(page))return;
-  if(document.activeElement?.matches('input:not([readonly]),select,textarea'))return;
   polling=true;
   try{
     const before=JSON.stringify(state);
@@ -891,7 +952,7 @@ setInterval(async()=>{
       if(game){roomLoading=false;lastRoomError='';}
     }
     sync();
-    if(before!==JSON.stringify(state))render();
+    if(before!==JSON.stringify(state)&&!document.activeElement?.matches('input:not([readonly]),select,textarea'))render();
     await tryQueuedPremove();
   }catch(error){
     if(page==='game'||page==='waiting'){
