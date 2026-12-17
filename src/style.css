@@ -564,3 +564,28 @@ body > #rookhouse-invitation-notifications{
   #rookhouse-invitation-notifications .invite-alert.invite-leaving{animation:none;opacity:0}
 }
 .no-motion #rookhouse-invitation-notifications .invite-alert.invite-leaving{animation:none;opacity:0}
+
+/* Laser Chess: casual, opt-in, synchronized board effects. */
+.laser-controls{display:grid;gap:12px;margin:0 16px 16px;padding:15px;border:1px solid #8a513f;border-radius:10px;background:linear-gradient(140deg,#342b24,#222420);text-align:left}
+.laser-controls>div{display:grid;gap:6px}
+.laser-mode-tag{font-size:10px;font-weight:900;letter-spacing:.09em;color:#ffc27e}
+.laser-controls strong{font-size:14px;color:#f8f0e7}
+.laser-controls small{line-height:1.5;color:#c8b9a9;font-size:12px}
+.laser-power-button{width:100%;padding:11px 12px;background:linear-gradient(180deg,#a04431,#763027);border:1px solid #bd6146;color:#fff5e8;box-shadow:0 2px 0 #4d211b;transition:transform .2s ease,background .2s ease}
+.laser-power-button:hover:not(:disabled){transform:translateY(-1px);background:#a94d36}
+.laser-power-button:disabled{opacity:.5;cursor:not-allowed}
+.square .laser-pawn{object-fit:contain;filter:drop-shadow(0 2px 2px #0008);padding:2%;border-bottom:3px solid #f9e8c8;border-radius:5px}
+.square .laser-pawn.b{border-bottom-color:#323232}
+.square.laser-target::after{content:'';position:absolute;inset:4%;border:2px solid #e65a42;border-radius:6px;pointer-events:none;box-shadow:inset 0 0 0 1px #ffd9ae45}
+.laser-fx{position:fixed;z-index:1000;pointer-events:none;overflow:visible;isolation:isolate}
+.laser-fx svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:2}
+.laser-ray{filter:drop-shadow(0 0 4px #ff443b);animation:laser-ray .63s ease-out both}
+.laser-impact{transform-box:fill-box;transform-origin:center;animation:laser-impact .6s ease-out both}
+.laser-ember{animation:laser-ember .65s ease-out both}
+.laser-victim{position:absolute;width:11%;height:11%;object-fit:contain;transform:translate(-50%,-50%);z-index:1;animation:laser-victim .62s ease-out both}
+@keyframes laser-ray{0%{opacity:0}12%{opacity:1}38%{opacity:1}100%{opacity:0}}
+@keyframes laser-impact{0%{opacity:0;transform:scale(.35)}20%{opacity:.9}100%{opacity:0;transform:scale(1.9)}}
+@keyframes laser-ember{0%{opacity:0;transform:translate(0,0)}22%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}
+@keyframes laser-victim{0%{opacity:1;filter:brightness(1);transform:translate(-50%,-50%) scale(1)}28%{opacity:1;filter:sepia(1) saturate(3) brightness(1.25)}100%{opacity:0;filter:grayscale(1) brightness(.3);transform:translate(-50%,-50%) scale(.45)}}
+@media(prefers-reduced-motion:reduce){.laser-fx{display:none}.laser-power-button{transition:none}}
+.no-motion .laser-fx{display:none}

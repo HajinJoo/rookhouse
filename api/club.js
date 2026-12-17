@@ -11,9 +11,65 @@ const publicUser = user => ({ name: user.name, rating: user.rating, friends: use
 const normalizeName = value => String(value || '').trim().toLowerCase();
 
 function chessFor(game) {
+  if(game.variant==='laser' && game.fen)return new Chess(game.fen);
   const chess = new Chess();
   for (const san of game.moves) chess.move(san);
   return chess;
+}
+// Laser chess is opt-in and always casual. Normal chess never enters these paths.
+const laserInitial=()=>({w:{first:null,seen:false,active:false},b:{first:null,seen:false,active:false}});
+const squareOK=s=>typeof s==='string'&&/^[a-h][1-8]$/.test(s);
+function trackLaserPawn(game,played){
+  if(game.variant!=='laser')return;
+  const own=game.laser[played.color],enemy=game.laser[played.color==='w'?'b':'w'];
+  const captureSquare=played.flags.includes('e')?played.to[0]+played.from[1]:played.to;
+  if(played.captured&&enemy.first===captureSquare){enemy.first=null;enemy.active=false;}
+  if(own.first===played.from){
+    own.first=played.promotion?null:played.to;
+    if(played.promotion)own.active=false;
+  }else if(played.piece==='p'&&!own.seen){
+    own.seen=true;own.first=played.to;
+  }
+}
+function recordLaserEffect(game,effect){
+  game.effect=effect;
+  game.effects=[...(game.effects||[]),effect].slice(-16);
+}
+function laserAction(state,game,side,action,target,position){
+  if(game.variant!=='laser'||game.rated)fail('Laser abilities are only available in casual Laser Chess.');
+  const color=side==='white'?'w':'b', own=game.laser[color];
+  if(position.turn()!==color)fail('Wait for your turn.');
+  const pawn=own.first&&position.get(own.first);
+  if(!pawn||pawn.type!=='p'||pawn.color!==color)fail('Your first moved pawn is not available.');
+  if(action==='laser_transform'){
+    if(own.active)fail('Your laser pawn is already active.');
+    own.active=true;recordLaserEffect(game,{id:id(),kind:'transform',from:own.first,color,at:Date.now()});
+    return;
+  }
+  if(!own.active)fail('Activate your pawn first.');
+  if(!squareOK(target))fail('Invalid target.');
+  const victim=position.get(target);
+  if(!victim||victim.color===color||victim.type==='k')fail('Select an opposing non-king piece.');
+  // Only commit the attack if it leaves the firing player's king safe.
+  position.remove(target);
+  if(position.isCheck())fail('Your king would still be in check.');
+  const parts=position.fen().split(' ');
+  // A remotely removed rook cannot retain its corresponding castling right.
+  const rights={a1:'Q',h1:'K',a8:'q',h8:'k'};
+  if(victim.type==='r'&&rights[target])parts[2]=parts[2].replace(rights[target],'')||'-';
+  parts[1]=color==='w'?'b':'w';parts[3]='-';parts[4]='0';
+  if(color==='b')parts[5]=String(Number(parts[5])+1);
+  const next=new Chess(parts.join(' '));
+  const enemy=game.laser[color==='w'?'b':'w'];
+  if(enemy.first===target){enemy.first=null;enemy.active=false;}
+  const now=Date.now();
+  if(game[side+'Ms']-(now-game.updated)<=0){finish(state,game,side==='white'?'black':'white');return;}
+  game[side+'Ms']=Math.max(0,game[side+'Ms']-(now-game.updated))+game.increment*1000;
+  game.updated=now;game.fen=next.fen();
+  game.moves.push('⚡'+own.first+'x'+target);
+  recordLaserEffect(game,{id:id(),kind:'fire',from:own.first,to:target,color,victim:victim.type,victimColor:victim.color,at:now});
+  if(next.isCheckmate())finish(state,game,side);
+  else if(next.isDraw())finish(state,game,'draw');
 }
 function finish(state, game, result) {
   if (game.result) return;
@@ -88,7 +144,7 @@ export default async function handler(req, res) {
           const challengeId = id();
           state.challenges[challengeId] = {
             id: challengeId, from: me.name, to: username || null,
-            minutes, increment, rated: !!settings.rated,
+            minutes, increment, variant: settings?.variant==='laser'?'laser':'standard', rated: settings?.variant==='laser'?false:!!settings.rated,
             color: ['white', 'black'].includes(settings.color) ? settings.color : 'random',
             createdAt: Date.now()
           };
@@ -117,22 +173,24 @@ export default async function handler(req, res) {
               id: gameId, challengeId: challenge, createdAt: Date.now(),
               white, black: white === invite.from ? me.name : invite.from,
               moves: [], whiteMs: invite.minutes * 60000, blackMs: invite.minutes * 60000,
-              increment: invite.increment, rated: invite.rated, updated: Date.now(), result: null
+              increment: invite.increment, rated: invite.variant==='laser'?false:invite.rated, variant:invite.variant==='laser'?'laser':'standard', ...(invite.variant==='laser'?{laser:laserInitial(),fen:new Chess().fen(),effect:null,effects:[]}:{}), updated: Date.now(), result: null
             };
             reply.game = gameId;
           }
-        } else if (action === 'move' || action === 'resign') {
+        } else if (action === 'move' || action === 'resign' || action === 'laser_transform' || action === 'laser_fire') {
           if (!match || ![match.white, match.black].includes(me.name)) fail('Not your game');
           tick(state, match);
           if (!match.result) {
             const side = match.white === me.name ? 'white' : 'black';
             if (action === 'resign') finish(state, match, side === 'white' ? 'black' : 'white');
+            else if(action==='laser_transform'||action==='laser_fire')laserAction(state,match,side,action,target,chessFor(match));
             else {
               if ((match.moves.length % 2 ? 'black' : 'white') !== side) fail('Not your turn');
               const position = chessFor(match);
               const played = position.move(move);
               match[side + 'Ms'] = Math.max(0, match[side + 'Ms'] - (Date.now() - match.updated)) + match.increment * 1000;
               match.moves.push(played.san);
+              if(match.variant==='laser'){trackLaserPawn(match,played);match.fen=position.fen();}
               match.updated = Date.now();
               if (position.isCheckmate()) finish(state, match, side);
               else if (position.isDraw()) finish(state, match, 'draw');
