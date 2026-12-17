@@ -199,7 +199,7 @@ async function activateLaser(){
 function laserControls(){
   if(!laserGame())return '';
   const own=laserOwn(),enabled=laserReady()&&!!own?.first;
-  return `<div class="laser-controls"><div><span class="laser-mode-tag">⚡ LASER CHESS · CASUAL</span><strong>${own?.active?'Laser pawn active':own?.first?'Your first pawn is ready':'Move a pawn to unlock the ability'}</strong><small>${own?.active?'Select your transformed pawn, then an opposing piece. Kings are protected.':'Ctrl + / transforms your first moved pawn on your turn.'}</small></div>${own?`<button type="button" class="laser-power-button" data-do="activateLaser" ${enabled?'':'disabled'}>${own.active?(laserTargeting?'Cancel aim':'⚡ Aim laser'):'⚡ Transform pawn'}</button>`:''}</div>`;
+  return `<div class="laser-controls"><div><span class="laser-mode-tag">⚡ LASER CHESS · CASUAL</span><strong>${own?.active?'Laser pawn active':own?.first?'Your first pawn is ready':'Move a pawn to unlock the ability'}</strong><small>${own?.active?'Select your transformed pawn, then an opposing piece. Kings are protected.':'Ctrl + , transforms your first moved pawn on your turn.'}</small></div>${own?`<button type="button" class="laser-power-button" data-do="activateLaser" ${enabled?'':'disabled'}>${own.active?(laserTargeting?'Cancel aim':'⚡ Aim laser'):'⚡ Transform pawn'}</button>`:''}</div>`;
 }
 function playLaserEffect(effect){
   if(!effect||page!=='game'||!laserGame())return;
@@ -1016,7 +1016,7 @@ app.addEventListener('pointerup',event=>{
 });
 app.addEventListener('pointercancel',event=>{if(annotationDrag?.id===event.pointerId){annotationDrag=null;renderBoardMarkup();}});
 window.addEventListener('keydown',event=>{
-  if(event.ctrlKey&&!event.altKey&&!event.metaKey&&(event.key==='/'||event.code==='Slash')&&page==='game'&&laserGame()&&!event.target?.matches?.('input,textarea,select,[contenteditable]')){
+  if(event.ctrlKey&&!event.altKey&&!event.metaKey&&(event.key===','||event.code==='Comma')&&page==='game'&&laserGame()&&!event.target?.matches?.('input,textarea,select,[contenteditable]')){
     event.preventDefault();if(!event.repeat)void activateLaser();return;
   }
   if(event.key==='Escape'&&laserTargeting){laserTargeting=false;selected=null;render();return;}
