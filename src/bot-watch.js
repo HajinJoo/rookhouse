@@ -24,7 +24,7 @@ export function publishBotWatch(state,me,input,bots,now=Date.now()){
  const old=state.botWatches[me.name];
  if(input.close===true){if(old?.id===input.id)delete state.botWatches[me.name];return;}
  requireValue(JSON.stringify(input).length<=60000,'Watch update too large');
- requireValue(!old||old.id!==input.id||!old.result,'Match already finished');
+ if(old?.id===input.id&&old.result)return; // idempotent retry of a completed snapshot
  const variant=input.variant,custom=customModes.includes(variant);
  requireValue(custom||['standard','laser','hill','threecheck'].includes(variant),'Invalid variant');
  const bot=bots.find(b=>b.id===input.botId);
