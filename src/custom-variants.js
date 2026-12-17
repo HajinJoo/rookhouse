@@ -1,7 +1,7 @@
 // Independent variant rules engine. No theme or standard-game state dependencies.
 export const customModes=['960','crazyhouse','atomic','horde','racing','antichess','fourplayer','bughouse'];
 const roles=['q','r','b','n'],back='rnbqkbnr',dirs=[[0,1],[1,0],[0,-1],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]],knights=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
-export const seatNames=['White','Black','Gold','Blue'];
+export const seatNames=['Red','Blue','Yellow','Green'];
 export const clone=x=>JSON.parse(JSON.stringify(x));
 const pos=(b,x,y)=>x>=0&&x<b.n&&y>=0&&y<b.n&&!(b.n===14&&(x<3||x>10)&&(y<3||y>10))?y*b.n+x:-1;
 const xy=(b,i)=>[i%b.n,Math.floor(i/b.n)];
@@ -35,7 +35,7 @@ export function newCustomGame(id,rand=Math.random){
  if(!customModes.includes(id))throw Error('Unknown variant');
  return {id,boards:id==='bughouse'?[board('bughouse',rand),board('bughouse',rand)]:[board(id,rand)],result:null,log:[]};
 }
-function key(b){return JSON.stringify([b.cells,b.turn,b.castle,b.ep,b.pockets]);}
+function key(b){return JSON.stringify([b.cells.map(p=>p?String(p.s)+p.r+(p.promoted?'~':''):'').join(','),b.turn,b.castle,b.ep,b.pockets]);}
 function pseudo(b,s,attacks=false){
  const out=[];
  for(let from=0;from<b.cells.length;from++){
@@ -76,7 +76,7 @@ function applyBoard(b,m){
  b.ep=null;
  if(m.double&&rankOf(b,s,m.from)===1){const [x,y]=xy(b,m.from),[dx,dy]=forward(b,s);b.ep={to:pos(b,x+dx,y+dy),pawn:m.to,s};}
  if(b.id==='crazyhouse'&&victim&&!m.castle)b.pockets[s][victim.promoted?'p':victim.r]++;
- b.half=pc.r==='p'||victim||m.drop?0:b.half+1;b.last={from:m.from??null,to:m.castle?.kt??m.to,capture:!!victim&&!m.castle};b.turn=(s+1)%b.count;
+ b.half=pc.r==='p'||victim&&!m.castle||m.drop?0:b.half+1;b.last={from:m.from??null,to:m.castle?.kt??m.to,capture:!!victim&&!m.castle};b.turn=(s+1)%b.count;
  return m.castle?null:victim;
 }
 function castleMoves(b,s){
@@ -92,11 +92,11 @@ function castleMoves(b,s){
 export function legalMoves(b){
  const s=b.turn;let moves=pseudo(b,s);
  if(b.id==='antichess'){const caps=moves.filter(m=>m.capture);return caps.length?caps:moves;}
- moves=moves.filter(m=>b.id==='atomic'||b.cells[m.to]?.r!=='k');
+ moves=moves.filter(m=>b.id==='atomic'||b.id==='fourplayer'||b.cells[m.to]?.r!=='k');
  if(['crazyhouse','bughouse'].includes(b.id))for(const r of ['p','n','b','r','q'])if(b.pockets[s][r]>0)for(let i=0;i<b.cells.length;i++){if(b.cells[i])continue;const rank=rankOf(b,s,i);if(r==='p'&&(rank===0||rank===7))continue;moves.push({drop:r,to:i,capture:false});}
  moves.push(...castleMoves(b,s));
  return moves.filter(m=>{
-  const t=clone(b);applyBoard(t,m);
+  const t=simulation(b);applyBoard(t,m);
   if(b.id==='atomic'){if(king(t,s)<0)return false;if(king(t,1-s)<0)return true;}
   if(checked(t,s))return false;
   if(b.id==='racing'&&checked(t,1-s))return false;
@@ -105,12 +105,16 @@ export function legalMoves(b){
 }
 function outcome(b,mover){
  if(b.id==='atomic'&&king(b,1-mover)<0)return {winner:mover};
+ if(b.id==='fourplayer'&&Array.from({length:4},(_,seat)=>seat).some(seat=>enemy(b,mover,seat)&&king(b,seat)<0))return {winner:mover%2};
  if(b.id==='horde'&&!b.cells.some(p=>p?.s===0))return {winner:1};
  if(b.id==='racing'){const w=king(b,0),k=king(b,1),wr=w>=0&&w<8,br=k>=0&&k<8;if(br)return wr?{draw:true}:{winner:1};if(wr&&mover===1)return {winner:0};if(wr&&!legalMoves(b).some(m=>m.from===k&&m.to<8))return {winner:0};}
  const next=b.turn,legal=legalMoves(b);
  if(b.id==='antichess'&&(!b.cells.some(p=>p?.s===next)||!legal.length))return {winner:next};
  if(!legal.length)return checked(b,next)?{winner:b.n===14?(next+1)%2:1-next}:{draw:true};
- if(b.id!=='bughouse'&&(b.half>=100||b.seen[key(b)]>=3))return {draw:true};
+ if(b.id==='960'){const pieces=b.cells.filter(Boolean).filter(p=>p.r!=='k');if(!pieces.length||pieces.length===1&&['n','b'].includes(pieces[0].r)||pieces.every(p=>p.r==='b')&&new Set(b.cells.map((p,i)=>p?.r==='b'?(i%8+Math.floor(i/8))%2:null).filter(v=>v!==null)).size===1)return {draw:true};}
+ if(b.id==='atomic'&&b.cells.filter(Boolean).every(p=>p.r==='k'))return {draw:true};
+ if(!['bughouse','crazyhouse'].includes(b.id)&&(b.half>=100||b.seen[key(b)]>=3))return {draw:true};
+ if(b.id==='crazyhouse'&&b.seen[key(b)]>=3)return {draw:true};
  return null;
 }
 export function customMove(game,index,input){
@@ -129,5 +133,5 @@ export function customMove(game,index,input){
 export function botMove(game,index,rand=Math.random){
  const b=game.boards[index],moves=legalMoves(b);if(!moves.length)return null;
  const values={p:1,n:3,b:3,r:5,q:9,k:20},s=b.turn;
- const scored=moves.map(m=>{let score=rand()*2;const target=b.cells[m.ep??m.to];if(target&&m.capture)score+=(b.id==='antichess'?-1:1)*values[target.r];if(m.promotion)score+=b.id==='antichess'?-2:4;if(b.id==='racing'&&b.cells[m.from]?.r==='k')score+=rankOf(b,s,m.to)-rankOf(b,s,m.from)+3;if(b.id==='atomic'&&m.capture){const t=clone(b);applyBoard(t,m);if(king(t,1-s)<0)score+=1000;}return {m,score};}).sort((a,c)=>c.score-a.score);return scored[0].m;
+ const scored=moves.map(m=>{let score=rand()*2;const target=b.cells[m.ep??m.to];if(target&&m.capture)score+=(b.id==='antichess'?-1:1)*values[target.r];if(m.promotion)score+=b.id==='antichess'?-2:4;if(b.id==='racing'&&b.cells[m.from]?.r==='k')score+=rankOf(b,s,m.to)-rankOf(b,s,m.from)+3;if(b.id==='atomic'&&m.capture){const t=simulation(b);applyBoard(t,m);if(king(t,1-s)<0)score+=1000;}return {m,score};}).sort((a,c)=>c.score-a.score);return scored[0].m;
 }
