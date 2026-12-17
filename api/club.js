@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { Chess } from 'chess.js';
+import { BOTS } from '../src/bots.js';
+import { publishBotWatch, visibleBotWatches, pruneBotWatches } from '../src/bot-watch.js';
 import { normalizeVariant, modeOutcome } from '../src/variants.js';
 import { tournamentAction, advanceTournaments } from '../src/tournament.js';
 import { variantRoomAction, tickVariantRoom } from '../src/variant-rooms.js';
@@ -117,7 +119,7 @@ export default async function handler(req, res) {
 
   const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   try {
-    const { action, token, name, password, target, game, move, settings, challenge, tournament, variantRoom } = req.body || {};
+    const { action, token, name, password, target, game, move, settings, challenge, tournament, variantRoom, botWatch } = req.body || {};
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data: row, error } = await db.from('club_state').select('*').eq('id', 1).single();
       if (error) throw error;
@@ -127,6 +129,7 @@ export default async function handler(req, res) {
       state.challenges ||= {};
       state.tournaments ||= {};
       state.variantRooms ||= {};
+      state.botWatches ||= {};
       let reply = {};
       let me = Object.values(state.users).find(user => user.token === token && token);
       let dirty = true;
@@ -148,7 +151,14 @@ export default async function handler(req, res) {
       } else {
         if (!me) fail('Sign in first.');
         const match = state.games[game];
-        if (typeof action==='string'&&action.startsWith('variant_')) {
+        if(action==='bot_watch_publish'){
+          publishBotWatch(state,me,botWatch,BOTS);
+          pruneBotWatches(state);
+          const {data:written,error:writeError}=await db.from('club_state').update({data:state,version:row.version+1}).eq('id',1).eq('version',row.version).select('id');
+          if(writeError)throw writeError;
+          if(written.length)return res.json({ok:true});
+          continue;
+        } else if (typeof action==='string'&&action.startsWith('variant_')) {
           const room=variantRoomAction(state,me,action,variantRoom,id);
           reply.variantRoomId=room.id;
         } else if (typeof action==='string'&&action.startsWith('tournament_')) {
@@ -236,6 +246,8 @@ export default async function handler(req, res) {
       const presenceNow=Date.now();
       // Existing authenticated polling doubles as a heartbeat. Keep CAS writes sparse.
       if (touchPresence(me,presenceNow)) dirty=true;
+      if(pruneBotWatches(state,presenceNow))dirty=true;
+      reply.botWatches=visibleBotWatches(state,me,presenceNow);
       reply.me = publicUser(me,presenceNow);
       reply.players = Object.values(state.users).map(user => ({ name: user.name, rating: user.rating, online:isOnline(user,presenceNow) }));
       reply.tournaments=Object.values(state.tournaments).filter(t=>t.players.includes(me.name));
