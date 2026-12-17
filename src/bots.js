@@ -563,7 +563,7 @@ export const BOTS=[
 {
   "id": "sonneti-larper",
   "name": "SonnetiLarper",
-  "elo": 200,
+  "elo": 234,
   "category": "Personalities",
   "color": "#303030",
   "tag": "Unpredictable gambit enthusiast",
