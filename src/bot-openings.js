@@ -29,7 +29,6 @@ const lines=[
  ['Alien Gambit',2,'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3']
 ].map(([name,tier,san])=>({name,tier,moves:san.split(' ')}));
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,0);
-const beginner=new Set(['Italian Game','Four Knights','London System','Scandinavian Defense']);
 const silly=new Set(['Bongcloud','Wayward Queen Attack']);
 export function openingProfile(bot){
  if(bot.id==='ziathegoat')return {tier:0,limit:6,rate:1,preferred:['Italian Game','Four Knights']};
@@ -42,14 +41,16 @@ export function openingProfile(bot){
 }
 export function openingMove(bot,game,session,random=Math.random,variant='standard',ply=game.history().length){
  const p=openingProfile(bot),history=game.history();
- if(!['standard','laser'].includes(variant)||ply!==history.length||ply>=p.limit||session?.bookClosed)return null;
+ const special=variant==='threecheck'||variant==='hill';
+ const limit=special?Math.min(4,p.limit):bot.id==='sonneti-larper'&&session?.opening==='Alien Gambit'?13:p.limit;
+ if(!['standard','laser','threecheck','hill'].includes(variant)||ply!==history.length||ply>=limit||session?.bookClosed||special&&history.some(s=>/[+#]/.test(s)))return null;
  // Laser history is reset after a special move; never replay a book from there.
  const start='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
  if(history.length===0&&game.fen()!==start)return null;
  const legal=game.moves({verbose:true});
  const candidates=lines.filter(l=>l.moves.length>ply&&history.every((s,i)=>s===l.moves[i])&&(p.preferred.includes(l.name)||(l.tier<=p.tier&&!silly.has(l.name)&&l.name!=='Alien Gambit')))
  .map(l=>({line:l,move:legal.find(m=>m.san===l.moves[ply])})).filter(x=>x.move);
- if(!candidates.length||random()>p.rate){if(session)session.bookClosed=true;return null;}
+ if(!candidates.length||random()>(bot.id==='sonneti-larper'&&session?.opening==='Alien Gambit'?1:p.rate)){if(session)session.bookClosed=true;return null;}
  const preferred=candidates.filter(x=>p.preferred.includes(x.line.name));
  const continuation=candidates.filter(x=>x.line.name===session?.opening);
  const pool=continuation.length?continuation:preferred.length?preferred:candidates;
