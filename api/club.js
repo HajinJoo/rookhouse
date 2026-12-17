@@ -31,6 +31,10 @@ function trackLaserPawn(game,played){
     own.seen=true;own.first=played.to;
   }
 }
+function recordLaserEffect(game,effect){
+  game.effect=effect;
+  game.effects=[...(game.effects||[]),effect].slice(-16);
+}
 function laserAction(state,game,side,action,target,position){
   if(game.variant!=='laser'||game.rated)fail('Laser abilities are only available in casual Laser Chess.');
   const color=side==='white'?'w':'b', own=game.laser[color];
@@ -39,7 +43,7 @@ function laserAction(state,game,side,action,target,position){
   if(!pawn||pawn.type!=='p'||pawn.color!==color)fail('Your first moved pawn is not available.');
   if(action==='laser_transform'){
     if(own.active)fail('Your laser pawn is already active.');
-    own.active=true;game.effect={id:id(),kind:'transform',from:own.first,color,at:Date.now()};
+    own.active=true;recordLaserEffect(game,{id:id(),kind:'transform',from:own.first,color,at:Date.now()});
     return;
   }
   if(!own.active)fail('Activate your pawn first.');
@@ -63,7 +67,7 @@ function laserAction(state,game,side,action,target,position){
   game[side+'Ms']=Math.max(0,game[side+'Ms']-(now-game.updated))+game.increment*1000;
   game.updated=now;game.fen=next.fen();
   game.moves.push('⚡'+own.first+'x'+target);
-  game.effect={id:id(),kind:'fire',from:own.first,to:target,color,victim:victim.type,victimColor:victim.color,at:now};
+  recordLaserEffect(game,{id:id(),kind:'fire',from:own.first,to:target,color,victim:victim.type,victimColor:victim.color,at:now});
   if(next.isCheckmate())finish(state,game,side);
   else if(next.isDraw())finish(state,game,'draw');
 }
@@ -169,7 +173,7 @@ export default async function handler(req, res) {
               id: gameId, challengeId: challenge, createdAt: Date.now(),
               white, black: white === invite.from ? me.name : invite.from,
               moves: [], whiteMs: invite.minutes * 60000, blackMs: invite.minutes * 60000,
-              increment: invite.increment, rated: invite.variant==='laser'?false:invite.rated, variant:invite.variant==='laser'?'laser':'standard', ...(invite.variant==='laser'?{laser:laserInitial(),fen:new Chess().fen(),effect:null}:{}), updated: Date.now(), result: null
+              increment: invite.increment, rated: invite.variant==='laser'?false:invite.rated, variant:invite.variant==='laser'?'laser':'standard', ...(invite.variant==='laser'?{laser:laserInitial(),fen:new Chess().fen(),effect:null,effects:[]}:{}), updated: Date.now(), result: null
             };
             reply.game = gameId;
           }
