@@ -44,7 +44,7 @@ export function publishBotWatch(state,me,input,bots,now=Date.now()){
 }
 export function visibleBotWatches(state,me,now=Date.now()){
  return Object.values(state.botWatches||{}).filter(w=>{
-  const owner=state.users[w.owner];return owner&&(w.owner===me.name||(me.friends?.includes(w.owner)&&owner.friends?.includes(me.name)))&&now-w.updatedAt<(w.result?WATCH_FINAL_TTL:WATCH_TTL);
+  const owner=state.users[w.owner];return owner&&w.owner!==me.name&&me.friends?.includes(w.owner)&&owner.friends?.includes(me.name)&&now-w.updatedAt<(w.result?WATCH_FINAL_TTL:WATCH_TTL);
  });
 }
 export function pruneBotWatches(state,now=Date.now()){
