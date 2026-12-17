@@ -103,12 +103,12 @@ export function legalMoves(b){
   return true;
  });
 }
-function outcome(b,mover){
+function outcome(b,mover,knownLegal=null){
  if(b.id==='atomic'&&king(b,1-mover)<0)return {winner:mover};
  if(b.id==='fourplayer'&&Array.from({length:4},(_,seat)=>seat).some(seat=>enemy(b,mover,seat)&&king(b,seat)<0))return {winner:mover%2};
  if(b.id==='horde'&&!b.cells.some(p=>p?.s===0))return {winner:1};
- if(b.id==='racing'){const w=king(b,0),k=king(b,1),wr=w>=0&&w<8,br=k>=0&&k<8;if(br)return wr?{draw:true}:{winner:1};if(wr&&mover===1)return {winner:0};if(wr&&!legalMoves(b).some(m=>m.from===k&&m.to<8))return {winner:0};}
- const next=b.turn,legal=legalMoves(b);
+ if(b.id==='racing'){const w=king(b,0),k=king(b,1),wr=w>=0&&w<8,br=k>=0&&k<8;if(br)return wr?{draw:true}:{winner:1};if(wr&&mover===1)return {winner:0};if(wr&&!(knownLegal||legalMoves(b)).some(m=>m.from===k&&m.to<8))return {winner:0};}
+ const next=b.turn,legal=knownLegal||legalMoves(b);
  if(b.id==='antichess'&&(!b.cells.some(p=>p?.s===next)||!legal.length))return {winner:next};
  if(!legal.length)return checked(b,next)?{winner:b.n===14?(next+1)%2:1-next}:{draw:true};
  if(b.id==='960'){const pieces=b.cells.filter(Boolean).filter(p=>p.r!=='k');if(!pieces.length||pieces.length===1&&['n','b'].includes(pieces[0].r)||pieces.every(p=>p.r==='b')&&new Set(b.cells.map((p,i)=>p?.r==='b'?(i%8+Math.floor(i/8))%2:null).filter(v=>v!==null)).size===1)return {draw:true};}
@@ -130,8 +130,113 @@ export function customMove(game,index,input){
  const result=outcome(b,s);if(result)game.result=result.draw?{draw:true}: {winner:game.id==='bughouse'?(index===0?result.winner:1-result.winner):game.id==='fourplayer'?result.winner%2:result.winner};
  return m;
 }
-export function botMove(game,index,rand=Math.random){
+// Variant search uses the same move generator and transition functions as gameplay.
+// A limited, ordered minimax search keeps large drop positions responsive.
+const botValues={p:100,n:320,b:330,r:500,q:900,k:0};
+function globalTeam(game,index,side){return game.id==='bughouse'?(index===0?side:1-side):game.id==='fourplayer'?side%2:side;}
+function botApply(game,index,m){
+ const boards=game.boards.map((b,i)=>i===index||game.id==='bughouse'?simulation(b):b),b=boards[index],side=b.turn;
+ const victim=applyBoard(b,m);
+ if(game.id==='bughouse'&&victim&&victim.r!=='k')boards[1-index].pockets[1-side][victim.promoted?'p':victim.r]++;
+ const k=key(b);b.seen={...b.seen,[k]:(b.seen[k]||0)+1};
+ return {id:game.id,boards,result:null};
+}
+function botStatic(game,teamId){
+ let score=0;
+ for(let i=0;i<game.boards.length;i++){
+  const b=game.boards[i];
+  const sign=s=>globalTeam(game,i,s)===teamId?1:-1;
+  for(let j=0;j<b.cells.length;j++){
+   const p=b.cells[j];if(!p)continue;
+   const [x,y]=xy(b,j),center=b.n-1-Math.abs(x-(b.n-1)/2)-Math.abs(y-(b.n-1)/2);
+   const advance=rankOf(b,p.s,j),v=botValues[p.r];
+   let value=v+(p.r==='k'?0:center*5)+(p.r==='p'?advance*9:0);
+   if(p.r==='n'||p.r==='b')value+=advance*8;
+   if(game.id==='antichess')value=-100-(p.r==='k'?35:v*.14)-center*2;
+   if(game.id==='racing'&&p.r==='k')value=(7-y)*230+center*8;
+   if(game.id==='atomic'&&p.r==='k'){
+    value=0;
+    for(const [a,c] of dirs){const at=pos(b,x+a,y+c),q=b.cells[at];if(q&&q.s===p.s&&q.r!=='k')value-=q.r==='p'?22:36;}
+   }
+   if(game.id==='horde'&&p.s===0&&p.r==='p')value+=advance*12;
+   score+=sign(p.s)*value;
+  }
+  for(let side=0;side<b.count;side++){
+   for(const [role,count] of Object.entries(b.pockets[side]||{}))score+=sign(side)*count*(botValues[role]||0)*(game.id==='bughouse'?1.05:.82);
+   if(game.id!=='antichess'&&checked(b,side))score-=sign(side)*42;
+  }
+ }
+ return score;
+}
+function botTerminal(game,index,teamId,mover,legal){
+ const r=outcome(game.boards[index],mover,legal);
+ return r?r.draw?0:globalTeam(game,index,r.winner)===teamId?100000:-100000:null;
+}
+function orderedBotMoves(game,index,teamId,moves){
+ return moves.map(m=>{const next=botApply(game,index,m);return {m,next,score:botStatic(next,teamId)};});
+}
+function botSearch(game,index,teamId,depth,budget,alpha,beta,mover){
+ const b=game.boards[index],moves=legalMoves(b),end=botTerminal(game,index,teamId,mover,moves);
+ if(end!==null)return end;
+ if(depth<=0||budget.left<=0)return botStatic(game,teamId);
+ budget.left--;
+ const max=globalTeam(game,index,b.turn)===teamId;
+ const options=orderedBotMoves(game,index,teamId,moves).sort((a,c)=>max?c.score-a.score:a.score-c.score).slice(0,budget.width);
+ let best=max?-Infinity:Infinity;
+ for(const x of options){
+  const value=botSearch(x.next,index,teamId,depth-1,budget,alpha,beta,b.turn);
+  if(max){best=Math.max(best,value);alpha=Math.max(alpha,best);}else{best=Math.min(best,value);beta=Math.min(beta,best);}
+  if(beta<=alpha||budget.left<=0)break;
+ }
+ return best;
+}
+function openingBias(game,index,m,bot){
+ const b=game.boards[index],side=b.turn,role=m.drop||b.cells[m.from]?.r;
+ const ply=game.log.filter(x=>x.board===index).length,limit=bot.elo<500?4:bot.elo<1400?8:12;
+ if(ply>=limit||m.drop||m.capture)return 0;
+ const [x,y]=xy(b,m.to),center=b.n-1-Math.abs(x-(b.n-1)/2)-Math.abs(y-(b.n-1)/2);
+ if(game.id==='racing')return role==='k'?75*(Math.floor(m.from/8)-Math.floor(m.to/8)):0;
+ if(game.id==='antichess')return role==='p'&&m.double?20:0;
+ if(game.id==='horde'&&side===0)return role==='p'?center*6:0;
+ const advance=rankOf(b,side,m.to)-rankOf(b,side,m.from);
+ let bonus=role==='p'&&m.double?center*8:role==='n'||role==='b'?center*7+advance*6:0;
+ if(role==='k'&&!m.castle)bonus-=35;
+ if(m.castle)bonus+=65;
+ if(game.id==='atomic'&&role==='n')bonus+=35;
+ if(['crazyhouse','bughouse'].includes(game.id)&&role==='n')bonus+=20;
+ return bonus;
+}
+export function variantBotScore(game,index,seat){
+ return botStatic(game,globalTeam(game,index,seat));
+}
+export function botMove(game,index,rand=Math.random,bot={elo:900,depth:2,error:.25,style:'center'},session=null){
+ if(game.result)return null;
  const b=game.boards[index],moves=legalMoves(b);if(!moves.length)return null;
- const values={p:1,n:3,b:3,r:5,q:9,k:20},s=b.turn;
- const scored=moves.map(m=>{let score=rand()*2;const target=b.cells[m.ep??m.to];if(target&&m.capture)score+=(b.id==='antichess'?-1:1)*values[target.r];if(m.promotion)score+=b.id==='antichess'?-2:4;if(b.id==='racing'&&b.cells[m.from]?.r==='k')score+=rankOf(b,s,m.to)-rankOf(b,s,m.from)+3;if(b.id==='atomic'&&m.capture){const t=simulation(b);applyBoard(t,m);if(king(t,1-s)<0)score+=1000;}return {m,score};}).sort((a,c)=>c.score-a.score);return scored[0].m;
+ const teamId=globalTeam(game,index,b.turn),ply=game.log.filter(x=>x.board===index).length;
+ const depth=bot.elo>=1500||bot.style==='tactical-blunders'?3:bot.elo>=650?2:0;
+ const opts=orderedBotMoves(game,index,teamId,moves);
+ // Inspect every root for immediate wins/losses, even when the search is capped.
+ for(const x of opts){const replies=legalMoves(x.next.boards[index]),end=botTerminal(x.next,index,teamId,b.turn,replies);x.terminal=end!==null;x.score=end??(x.score+openingBias(game,index,x.m,bot));}
+ opts.sort((a,c)=>c.score-a.score);
+ const budget={left:depth===3?32:depth===2?20:0,width:depth===3?5:8};
+ for(const x of opts.slice(0,depth===3?8:depth===2?10:0)){
+  if(x.terminal||budget.left<=0)continue;
+  x.score=botSearch(x.next,index,teamId,depth-1,budget,-Infinity,Infinity,b.turn)+openingBias(game,index,x.m,bot);
+ }
+ opts.sort((a,c)=>c.score-a.score);
+ const best=opts[0];const pick=items=>items[Math.min(items.length-1,Math.floor(rand()*items.length))].m;
+ if(bot.style==='worst')return ply<6?best.m:opts.at(-1).m;
+ if(bot.style==='tactical-blunders'){
+  const turn=session?++session.turns:Math.floor(ply/2)+1;
+  if(best.score>=99000)return best.m;
+  if(session&&session.blunders<session.targets.length&&turn>=session.targets[session.blunders]){
+   const bad=opts.filter(x=>best.score-x.score>=250&&x.score> -99000);
+   if(bad.length){session.blunders++;return pick(bad);}
+  }
+  return pick(opts.filter(x=>best.score-x.score<=100));
+ }
+ if(best.score>=99000&&bot.elo>=700)return best.m;
+ const error=bot.style==='adaptive'&&best.score>350?Math.max(.5,bot.error):bot.error;
+ if(rand()<error)return pick(bot.elo<500?opts:opts.slice(0,Math.max(2,Math.ceil(opts.length/3))));
+ return best.m;
 }

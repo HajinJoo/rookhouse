@@ -1,3 +1,4 @@
+import { openingMove } from './bot-openings.js';
 // Add a bot to this array and the picker automatically groups it by category.
 export const BOT_CATEGORIES=[
   "New to Chess",
@@ -594,9 +595,11 @@ export function botLine(bot,event,move,advantage=0,random=Math.random){
 // Per-match targets, not shared across games. Two intentional tactical errors
 // are attempted when suitable legal alternatives exist; short games may end first.
 export function createBotSession(random=Math.random){
-  return {turns:0,blunders:0,targets:[5+Math.floor(random()*5),13+Math.floor(random()*8)]};
+  return {turns:0,blunders:0,opening:null,bookClosed:false,targets:[5+Math.floor(random()*5),13+Math.floor(random()*8)]};
 }
-export function chooseBotMove(bot,game,ranked,random=Math.random,ply=game.history().length,session=null){
+export function chooseBotMove(bot,game,ranked,random=Math.random,ply=game.history().length,session=null,variant='standard'){
+  const book=openingMove(bot,game,session,random,variant,ply);
+  if(book)return book;
   const list=ranked(game,bot.style==='worst'&&ply<6?2:bot.depth);
   if(!list.length)return null;
   if(bot.style==='worst')return ply<6?list[0]:list.at(-1);
