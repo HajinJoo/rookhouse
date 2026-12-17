@@ -27,3 +27,14 @@ export function variantOutcome(id,position){
  return null;
 }
 export function checkCount(position){const checks={w:0,b:0};for(const move of position.history({verbose:true}))if(/[+#]/.test(move.san))checks[move.color]++;return checks;}
+
+export function modeOutcome(id,position){
+ const special=variantOutcome(id,position);if(special)return special;
+ if(position.isCheckmate())return position.turn()==='w'?'black':'white';
+ if(extraRule(id)){
+   if(position.isStalemate()||position.isThreefoldRepetition()||Number(position.fen().split(' ')[4])>=100)return 'draw';
+   if(id==='threecheck'&&position.board().flat().filter(Boolean).every(p=>p.type==='k'))return 'draw';
+   return null;
+ }
+ return position.isDraw()?'draw':null;
+}
