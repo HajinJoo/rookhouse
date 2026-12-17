@@ -28,7 +28,7 @@ function board(id,rand){
   }
  }
  if(id==='horde'){for(let y=4;y<8;y++)for(let x=0;x<8;x++)set(b,x,y,0,'p');for(const x of [1,2,5,6])set(b,x,3,0,'p');}
- if(id==='racing'){b.cells.fill(null);const rows=['kqrbBRQK','nnrbBRNN'];for(let y=0;y<2;y++)for(let x=0;x<8;x++){const p=rows[y][x];set(b,x,y+6,p===p.toUpperCase()?0:1,p.toLowerCase());}}
+ if(id==='racing'){b.cells.fill(null);const rows=['krbnNBRK','qrbnNBRQ'];for(let y=0;y<2;y++)for(let x=0;x<8;x++){const p=rows[y][x];set(b,x,y+6,p===p.toUpperCase()?0:1,p.toLowerCase());}}
  b.seen[key(b)]=1;return b;
 }
 export function newCustomGame(id,rand=Math.random){
@@ -56,6 +56,7 @@ function pseudo(b,s,attacks=false){
  }
  return out;
 }
+function simulation(b){return {...b,cells:b.cells.slice(),castle:b.castle.slice(),pockets:b.pockets.map(p=>({...p}))};}
 function adjacent(b,a,c){const [x,y]=xy(b,a),[u,v]=xy(b,c);return Math.max(Math.abs(x-u),Math.abs(y-v))<=1;}
 export function checked(b,s){
  if(b.id==='antichess')return false;const k=king(b,s);if(k<0)return false;
@@ -83,7 +84,7 @@ function castleMoves(b,s){
  for(const c of b.castle){if(c.s!==s||b.cells[c.k]?.r!=='k'||b.cells[c.r]?.r!=='r')continue;
   const line=(a,z)=>{const [x,y]=xy(b,a),[u,v]=xy(b,z),dx=Math.sign(u-x),dy=Math.sign(v-y),l=[a];let i=a;while(i!==z){i+=dy*b.n+dx;l.push(i);}return l;};
   const path=[...line(c.k,c.kt),...line(c.r,c.rt)];if(path.some(i=>i!==c.k&&i!==c.r&&b.cells[i]))continue;
-  let safe=true;for(const i of line(c.k,c.kt)){const t=clone(b);t.cells[c.k]=null;if(i===c.r)t.cells[c.r]=null;t.cells[i]={s,r:'k'};if(checked(t,s)){safe=false;break;}}
+  let safe=true;for(const i of line(c.k,c.kt)){const t=simulation(b);t.cells[c.k]=null;if(i===c.r)t.cells[c.r]=null;t.cells[i]={s,r:'k'};if(checked(t,s)){safe=false;break;}}
   if(safe)out.push({from:c.k,to:c.r,castle:{kt:c.kt,rt:c.rt},capture:false});
  }
  return out;
@@ -115,6 +116,7 @@ function outcome(b,mover){
 export function customMove(game,index,input){
  if(game.result)throw Error('Game finished');
  const b=game.boards[index];if(!b)throw Error('Unknown board');
+ if(!input||typeof input!=='object')throw Error('Invalid move');
  const m=legalMoves(b).find(m=>m.from===input.from&&m.to===input.to&&m.drop===input.drop&&m.promotion===input.promotion);
  if(!m)throw Error('Illegal move');
  const s=b.turn,pc=m.drop||b.cells[m.from].r,victim=applyBoard(b,m);
