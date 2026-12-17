@@ -82,9 +82,13 @@ export default async function handler(req, res) {
         } else if (action === 'challenge') {
           const username = normalizeName(target);
           if (username && (!state.users[username] || username === me.name)) fail('Unknown player');
-          const minutes = Number(settings?.minutes), increment = Number(settings?.increment);
-          if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60 || !Number.isInteger(increment) || increment < 0 || increment > 30)
+          const rawMinutes = Number(settings?.minutes), increment = Number(settings?.increment);
+          const totalSeconds = Math.round(rawMinutes * 60);
+          if (!Number.isFinite(rawMinutes) || !Number.isSafeInteger(totalSeconds) || totalSeconds < 1 || totalSeconds > 3600 ||
+              Math.abs(rawMinutes * 60 - totalSeconds) > 0.00001 ||
+              !Number.isInteger(increment) || increment < 0 || increment > 30)
             fail('Invalid clock');
+          const minutes = totalSeconds / 60;
           const challengeId = id();
           state.challenges[challengeId] = {
             id: challengeId, from: me.name, to: username || null,
@@ -116,7 +120,7 @@ export default async function handler(req, res) {
             state.games[gameId] = {
               id: gameId, challengeId: challenge, createdAt: Date.now(),
               white, black: white === invite.from ? me.name : invite.from,
-              moves: [], whiteMs: invite.minutes * 60000, blackMs: invite.minutes * 60000,
+              moves: [], whiteMs: Math.round(invite.minutes * 60000), blackMs: Math.round(invite.minutes * 60000),
               increment: invite.increment, rated: invite.rated, updated: Date.now(), result: null
             };
             reply.game = gameId;
