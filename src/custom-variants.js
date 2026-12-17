@@ -103,12 +103,12 @@ export function legalMoves(b){
   return true;
  });
 }
-function outcome(b,mover){
+function outcome(b,mover,knownLegal=null){
  if(b.id==='atomic'&&king(b,1-mover)<0)return {winner:mover};
  if(b.id==='fourplayer'&&Array.from({length:4},(_,seat)=>seat).some(seat=>enemy(b,mover,seat)&&king(b,seat)<0))return {winner:mover%2};
  if(b.id==='horde'&&!b.cells.some(p=>p?.s===0))return {winner:1};
- if(b.id==='racing'){const w=king(b,0),k=king(b,1),wr=w>=0&&w<8,br=k>=0&&k<8;if(br)return wr?{draw:true}:{winner:1};if(wr&&mover===1)return {winner:0};if(wr&&!legalMoves(b).some(m=>m.from===k&&m.to<8))return {winner:0};}
- const next=b.turn,legal=legalMoves(b);
+ if(b.id==='racing'){const w=king(b,0),k=king(b,1),wr=w>=0&&w<8,br=k>=0&&k<8;if(br)return wr?{draw:true}:{winner:1};if(wr&&mover===1)return {winner:0};if(wr&&!(knownLegal||legalMoves(b)).some(m=>m.from===k&&m.to<8))return {winner:0};}
+ const next=b.turn,legal=knownLegal||legalMoves(b);
  if(b.id==='antichess'&&(!b.cells.some(p=>p?.s===next)||!legal.length))return {winner:next};
  if(!legal.length)return checked(b,next)?{winner:b.n===14?(next+1)%2:1-next}:{draw:true};
  if(b.id==='960'){const pieces=b.cells.filter(Boolean).filter(p=>p.r!=='k');if(!pieces.length||pieces.length===1&&['n','b'].includes(pieces[0].r)||pieces.every(p=>p.r==='b')&&new Set(b.cells.map((p,i)=>p?.r==='b'?(i%8+Math.floor(i/8))%2:null).filter(v=>v!==null)).size===1)return {draw:true};}
@@ -169,18 +169,8 @@ function botStatic(game,teamId){
  return score;
 }
 function botTerminal(game,index,teamId,mover,legal){
- const b=game.boards[index],s=b.turn,win=winner=>globalTeam(game,index,winner)===teamId?100000:-100000;
- if(game.id==='atomic'&&king(b,1-mover)<0)return win(mover);
- if(game.id==='fourplayer'&&Array.from({length:b.count},(_,side)=>side).some(side=>enemy(b,mover,side)&&king(b,side)<0))return win(mover);
- if(game.id==='horde'&&!b.cells.some(p=>p?.s===0))return win(1);
- if(game.id==='racing'){
-  const w=king(b,0),k=king(b,1),wr=w>=0&&w<8,br=k>=0&&k<8;
-  if(br)return wr?0:win(1);
-  if(wr&&(mover===1||!legal.some(m=>m.from===k&&m.to<8)))return win(0);
- }
- if(!legal.length)return game.id==='antichess'?win(s):checked(b,s)?win((s+1)%b.count):0;
- if((!['bughouse','crazyhouse'].includes(game.id)&&b.half>=100)||(game.id!=='bughouse'&&(b.seen[key(b)]||0)>=3))return 0;
- return null;
+ const r=outcome(game.boards[index],mover,legal);
+ return r?r.draw?0:globalTeam(game,index,r.winner)===teamId?100000:-100000:null;
 }
 function orderedBotMoves(game,index,teamId,moves){
  return moves.map(m=>{const next=botApply(game,index,m);return {m,next,score:botStatic(next,teamId)};});
@@ -223,13 +213,13 @@ export function botMove(game,index,rand=Math.random,bot={elo:900,depth:2,error:.
  if(game.result)return null;
  const b=game.boards[index],moves=legalMoves(b);if(!moves.length)return null;
  const teamId=globalTeam(game,index,b.turn),ply=game.log.filter(x=>x.board===index).length;
- const depth=bot.elo>=1500||bot.style==='tactical-blunders'?2:bot.elo>=650?1:0;
+ const depth=bot.elo>=1500||bot.style==='tactical-blunders'?3:bot.elo>=650?2:0;
  const opts=orderedBotMoves(game,index,teamId,moves);
  // Inspect every root for immediate wins/losses, even when the search is capped.
  for(const x of opts){const replies=legalMoves(x.next.boards[index]),end=botTerminal(x.next,index,teamId,b.turn,replies);x.terminal=end!==null;x.score=end??(x.score+openingBias(game,index,x.m,bot));}
  opts.sort((a,c)=>c.score-a.score);
- const budget={left:depth===2?36:depth===1?18:0,width:depth===2?7:12};
- for(const x of opts.slice(0,depth===2?12:depth===1?9:0)){
+ const budget={left:depth===3?32:depth===2?20:0,width:depth===3?5:8};
+ for(const x of opts.slice(0,depth===3?8:depth===2?10:0)){
   if(x.terminal||budget.left<=0)continue;
   x.score=botSearch(x.next,index,teamId,depth-1,budget,-Infinity,Infinity,b.turn)+openingBias(game,index,x.m,bot);
  }
