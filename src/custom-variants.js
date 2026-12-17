@@ -153,7 +153,7 @@ function botStatic(game,teamId){
    let value=v+(p.r==='k'?0:center*5)+(p.r==='p'?advance*9:0);
    if(p.r==='n'||p.r==='b')value+=advance*8;
    if(game.id==='antichess')value=-100-(p.r==='k'?35:v*.14)-center*2;
-   if(game.id==='racing'&&p.r==='k')value=advance*230+center*8;
+   if(game.id==='racing'&&p.r==='k')value=(7-y)*230+center*8;
    if(game.id==='atomic'&&p.r==='k'){
     value=0;
     for(const [a,c] of dirs){const at=pos(b,x+a,y+c),q=b.cells[at];if(q&&q.s===p.s&&q.r!=='k')value-=q.r==='p'?22:36;}
@@ -195,7 +195,7 @@ function openingBias(game,index,m,bot){
  const ply=game.log.filter(x=>x.board===index).length,limit=bot.elo<500?4:bot.elo<1400?8:12;
  if(ply>=limit||m.drop||m.capture)return 0;
  const [x,y]=xy(b,m.to),center=b.n-1-Math.abs(x-(b.n-1)/2)-Math.abs(y-(b.n-1)/2);
- if(game.id==='racing')return role==='k'?75*(rankOf(b,side,m.to)-rankOf(b,side,m.from)):0;
+ if(game.id==='racing')return role==='k'?75*(Math.floor(m.from/8)-Math.floor(m.to/8)):0;
  if(game.id==='antichess')return role==='p'&&m.double?20:0;
  if(game.id==='horde'&&side===0)return role==='p'?center*6:0;
  const advance=rankOf(b,side,m.to)-rankOf(b,side,m.from);
