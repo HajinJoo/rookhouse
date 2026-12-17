@@ -911,10 +911,10 @@ function matchTabs(){return `<div class="tabbar game-tabs"><button class="${game
 function playMenuCard(target,title,description,icon,color){
  return `<button type="button" class="play-menu-card" ${target.startsWith('pane:')?'data-play-pane="'+target.slice(5)+'"':'data-page="'+target+'"'}><span class="menu-emblem" style="--emblem-color:${color}">${ico(icon,30)}</span><span><strong>${title}</strong><small>${description}</small></span><span class="menu-next">${ico('arrow',15)}</span></button>`;
 }
-function playHub(){return `<div class="panel-inset play-hub-list">
+function playHub(){const invites=(state?.tournaments||[]).filter(t=>t.status==='lobby'&&!t.accepted.includes(getMe()?.name)).length;return `<div class="panel-inset play-hub-list">
  ${playMenuCard('bots','Play Bots','Challenge a computer opponent','robot','#92b3cf')}
  ${playMenuCard('pane:friend','Play a Friend','Invite a friend to a chess match','friends','#d8b68c')}
- ${playMenuCard('tournaments','Tournaments','Compete in a private knockout','trophy','#d4b365')}
+ ${playMenuCard('tournaments','Tournaments',invites?`${invites} pending tournament ${invites===1?'invitation':'invitations'}`:'Compete in a private knockout','trophy','#d4b365')}
  ${playMenuCard('variants','Chess Variants','Discover new rules and ways to play','game','#a8c98e')}
  <div class="play-hub-links">${go('history',ico('history',16)+' Game History','quiet')}${go('leaderboard',ico('trophy',16)+' Leaderboard','quiet')}${go('local','Local chess','quiet')}</div>
  </div>`;}
@@ -958,13 +958,13 @@ function tournamentRoom(t,me){
  const standings=tournamentStandings(t,games);
  const currentPair=t.status==='running'?t.rounds.at(-1)?.find(p=>p.players.includes(me.name)&&!p.winner):null;
  const canStart=t.host===me.name&&t.status==='lobby'&&t.accepted.length===t.size;
- const card=(pair,i,j)=>{const g=games[pair?.game];return `<div class="bracket-match ${pair?.winner?'decided':''}" style="--match-index:${j}"><div class="bracket-match-caption">Match ${j+1}${g&&!g.result?' · Live':''}</div>${[0,1].map(k=>`<div class="bracket-player ${pair?.winner&&pair.players[k]===pair.winner?'winner':''}"><span>${pair?.players[k]?esc(pair.players[k]):'TBD'}</span>${pair?.winner===pair?.players[k]&&pair?.winner?ico('check',13):''}</div>`).join('')}${g?`<button class="quiet bracket-watch" data-game="${esc(g.id)}">${g.result?'View match':pair.players.includes(me.name)?'Open game':'Spectate'} ${ico('arrow',13)}</button>`:''}</div>`;};
- const bracket=Array.from({length:roundCount},(_,i)=>`<div class="bracket-round" style="--round:${i}"><h3>${roundName(i)}</h3><div class="bracket-column">${Array.from({length:t.size/Math.pow(2,i+1)},(_,j)=>card(t.rounds[i]?.[j],i,j)).join('')}</div></div>`).join('');
+ const card=(pair,i,j)=>{const g=games[pair?.game];return `<div class="bracket-match ${pair?.winner?'decided':''}" style="--match-index:${j};--stride:${Math.pow(2,i)}"><span class="bracket-connector" aria-hidden="true"></span><div class="bracket-match-caption">Match ${j+1}${g&&!g.result?' · Live':''}</div>${[0,1].map(k=>`<div class="bracket-player ${pair?.winner&&pair.players[k]===pair.winner?'winner':''}"><span>${pair?.players[k]?esc(pair.players[k]):'TBD'}</span>${pair?.winner===pair?.players[k]&&pair?.winner?ico('check',13):''}</div>`).join('')}${g?`<button class="quiet bracket-watch" data-game="${esc(g.id)}">${g.result?'View match':pair.players.includes(me.name)?'Open game':'Spectate'} ${ico('arrow',13)}</button>`:''}</div>`;};
+ const bracket=Array.from({length:roundCount},(_,i)=>`<div class="bracket-round" style="--round:${i};--matches:${t.size/Math.pow(2,i+1)}"><h3>${roundName(i)}</h3><div class="bracket-column">${Array.from({length:t.size/Math.pow(2,i+1)},(_,j)=>card(t.rounds[i]?.[j],i,j)).join('')}</div></div>`).join('');
  return `<section class="dash-panel tournament-panel tournament-room"><button class="quiet" data-tournament-back>${ico('back',17)} Your tournaments</button><div class="tourney-title"><span class="menu-emblem" style="--emblem-color:#d4b365">${ico('trophy',32)}</span><div><h2>${esc(t.host)}'s tournament</h2><p>${t.size} players · ${timeName(t.minutes,t.increment)} · Unrated</p></div><span class="tourney-status">${esc(t.status)}</span></div>
  ${t.status==='lobby'?`<div class="tourney-lobby"><h3>Waiting for players · ${t.accepted.length}/${t.size}</h3><div class="lobby-players">${t.players.map(n=>`<div>${userAvatar(n)} <strong>${esc(n)}</strong><small>${t.accepted.includes(n)?'Accepted':'Invited'}</small></div>`).join('')}</div>${!t.accepted.includes(me.name)?`<div class="tourney-buttons"><button class="primary" data-tournament-action="accept">Accept invitation</button><button class="subdued-btn" data-tournament-action="decline">Decline</button></div>`:t.host===me.name?`<div class="tourney-buttons"><button class="primary" data-tournament-action="start" ${canStart?'':'disabled'}>Start tournament</button><button class="subdued-btn" data-tournament-action="cancel">Cancel</button></div>`:'<p class="muted">The host will start when everyone has accepted.</p>'}<p class="minor-hint">Clocks begin when a round starts. Draws are replayed with reversed colors.</p></div>`:''}
  ${currentPair?`<button class="primary full tournament-next" data-game="${esc(currentPair.game)}">Play your next match ${ico('arrow',18)}</button>`:''}
  ${t.champion?`<div class="tournament-champion">${ico('trophy',32)} <span><small>CHAMPION</small><strong>${esc(t.champion)}</strong></span></div>`:''}
- <h3>Knockout bracket</h3><div class="bracket-scroll" data-scroll-region="tournament-bracket"><div class="bracket-grid">${bracket}</div></div>
+ <h3>Knockout bracket</h3><div class="bracket-scroll" data-scroll-region="tournament-bracket"><div class="bracket-grid" style="--first-matches:${t.size/2}">${bracket}</div></div>
  <h3>Standings</h3><div class="tournament-standings"><div class="standing-header"><span>#</span><span>Player</span><span>W</span><span>L</span><span>D</span></div>${standings.map((row,i)=>`<div class="standing-row"><span>${i+1}</span><span>${userAvatar(row.name)} <strong>${esc(row.name)}</strong></span><b>${row.wins}</b><span>${row.losses}</span><span>${row.draws}</span></div>`).join('')}</div></section>`;
 }
 async function sendTournament(actionName){
@@ -1205,7 +1205,7 @@ if(d.gameTab){gameTab=d.gameTab;render();return;}
 if(d.playPane){playPane=d.playPane;gameTab='new';if(playPane==='hub')selectGameVariant('standard');return render();}
 if(d.pickFriend){targetDraft=d.pickFriend;return render();}
 if(d.gameVariant){selectGameVariant(d.gameVariant);return render();}
-if(d.variantDetail){variantDetail=d.variantDetail;return render();}
+if(d.variantDetail){variantDetail=d.variantDetail;render();app.querySelector('.variant-detail')?.scrollIntoView({block:'nearest',behavior:prefs.animations&&!prefs.reduceFlash?'smooth':'instant'});return;}
 if(d.variantStart){const [id,dest]=d.variantStart.split(':');if(!variantById(id)?.ready)return;selectGameVariant(id);if(dest==='friend'){playPane='friend';gameTab='new';showCustomChallenge=true;return navigate('play');}return navigate(dest);}
 if(d.tournamentOpen){tournamentId=d.tournamentOpen;return navigate('tournaments');}
 if(d.tournamentBack!==undefined){tournamentId=null;return render();}
@@ -1235,7 +1235,7 @@ case'toggleAdvancedTime':advancedTimeExpanded=!advancedTimeExpanded;return rende
 case'toggleEndMoves':gameEndUI.expanded=!gameEndUI.expanded;return render();
 case'flip':flip=!flip;return render();
 case'cancelPremove':queuedPremove=null;selected=null;return render();
-case'logout':resetGameEnd();queuedPremove=null;resetBoardMarkup();token=null;state=null;refreshInvitationNotifications();localStorage.removeItem('rook-token');clearTimeout(botTimer);localCaptured=[];mode='local';gameId=null;botLaser=null;botLaserPly=0;laserTargeting=false;pendingLaserFx=null;c=new Chess();analysis=null;selected=null;localResult=null;clock={whiteMs:600000,blackMs:600000,updated:Date.now(),increment:0};return navigate('home');
+case'logout':tournamentId=null;tournamentFriends.clear();localVariant='standard';selectGameVariant('standard');resetGameEnd();queuedPremove=null;resetBoardMarkup();token=null;state=null;refreshInvitationNotifications();localStorage.removeItem('rook-token');clearTimeout(botTimer);localCaptured=[];mode='local';gameId=null;botLaser=null;botLaserPly=0;laserTargeting=false;pendingLaserFx=null;c=new Chess();analysis=null;selected=null;localResult=null;clock={whiteMs:600000,blackMs:600000,updated:Date.now(),increment:0};return navigate('home');
 case'friend':return action('friend',{target:slug(friendDraft)});
 case'challenge':if(!getMe()){navigate('login');return;}if(!slug(targetDraft)){notice='Enter your friend’s username, or use Create invitation link.';return render();}return action('challenge',{target:slug(targetDraft),settings:{...settingsFromUI(),minutes:prefs.minutes,increment:prefs.increment}});
 case'challengeLink':if(!getMe()){navigate('login');return;}return action('challenge',{settings:{...settingsFromUI(),minutes:prefs.minutes,increment:prefs.increment}});
