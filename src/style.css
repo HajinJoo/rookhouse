@@ -601,3 +601,46 @@ body > #rookhouse-invitation-notifications{
 .presence-text.is-online{color:#95d573}
 .profile-intro>.presence-text{font-size:11px;margin-top:3px}
 .presence-dot[hidden],.presence-text[hidden]{display:none!important}
+
+/* Personality bot roster — compact expandable groups with a stable scroll region. */
+.personality-setup .panel-inset{gap:12px}
+.bot-selector{display:grid;gap:12px;min-width:0}
+.bot-featured{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:12px;padding:8px 1px 12px;min-height:116px;border-bottom:1px solid #ffffff12}
+.personality-avatar{width:46px;height:46px;display:inline-grid;place-items:center;position:relative;flex-shrink:0;background:linear-gradient(145deg,color-mix(in srgb,var(--bot-color),white 14%),var(--bot-color));border-radius:9px;font-size:29px;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff15}
+.personality-avatar img{width:100%;height:100%;object-fit:contain;display:block}
+.personality-avatar.photo{background:#292b27}
+.personality-avatar.featured{width:88px;height:88px;font-size:53px;border-radius:13px;animation:bot-appear .28s cubic-bezier(.2,.8,.2,1) both}
+.personality-avatar.small{width:35px;height:35px;font-size:23px;border-radius:6px}
+.personality-avatar.tiny{width:29px;height:29px;font-size:19px;border-radius:5px}
+.personality-avatar.card{width:min(100%,58px);height:auto;aspect-ratio:1;font-size:35px}
+.personality-avatar.speech{width:48px;height:48px}
+.bot-featured-copy{min-width:0}
+.bot-category-label{font-size:10px;text-transform:uppercase;font-weight:800;letter-spacing:.08em;color:#9cbd85}
+.bot-featured h2{font-size:19px;margin:4px 0;overflow-wrap:anywhere;line-height:1.18}
+.bot-featured h2 span{font-size:13px;color:#b9bdb3;font-weight:500}
+.bot-featured p{font-size:12px;color:#c1c2b8;margin:3px 0}
+.bot-preview-quote{font-size:12px;color:#efeee8;line-height:1.4;margin-top:6px}
+.bot-picker-caption{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px}
+.bot-picker-caption small,.bot-category-button small{color:#b8b8ae;font-size:11px}
+.bot-category-list{display:grid;gap:5px;max-height:min(40vh,370px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:3px}
+.bot-category{background:#353632;border-radius:6px;overflow:hidden}
+.bot-category-button{width:100%;display:flex;align-items:center;gap:8px;padding:7px 8px;background:transparent;text-align:left;box-shadow:none;border:0;min-height:44px;color:#e5e4dc}
+.bot-category-button strong{font-size:13px;flex:1;min-width:0}
+.bot-chevron{display:inline-flex;transition:transform .2s;flex:none}
+.bot-chevron.expanded{transform:rotate(180deg)}
+.bot-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:3px 6px 8px}
+.bot-card{display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px 2px;background:#292b27;border:1px solid transparent;box-shadow:none;border-radius:6px;min-width:0;color:#e8e6df;transition:background .18s,border-color .18s,transform .18s}
+.bot-card:hover{background:#42463c;transform:translateY(-1px)}
+.bot-card.selected{border-color:#9ac66f;background:#3c4935;box-shadow:inset 0 0 0 1px #9ac66f35}
+.bot-card strong{font-size:11px;max-width:100%;overflow-wrap:anywhere;text-align:center}
+.bot-card small{color:#c5c9be;font-size:10px}
+.bot-speech-panel{display:flex;gap:10px;margin:4px 14px 15px;padding:12px;border:1px solid #ffffff12;border-radius:8px;background:#2d302a;align-items:flex-start}
+.bot-speech-copy{flex:1;min-width:0}
+.bot-speech-copy>strong{font-size:13px;color:#f1f0eb}
+.bot-speech-copy>strong small{font-size:11px;color:#b8bdb2;font-weight:400}
+.bot-message{font-size:12px;line-height:1.5;margin:6px 0 0;color:#aaa99f;overflow-wrap:anywhere}
+.bot-message.latest{color:#f4f3ec;background:#3a4234;padding:7px 9px;border-radius:0 7px 7px 7px}
+@keyframes bot-appear{from{opacity:.65;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.personality-avatar,.bot-card,.bot-chevron{animation:none!important;transition:none!important}}
+.no-motion .personality-avatar,.no-motion .bot-card,.no-motion .bot-chevron{animation:none!important;transition:none!important}
+@media(max-width:500px){.bot-category-list{max-height:340px}.bot-featured{grid-template-columns:72px minmax(0,1fr)}.personality-avatar.featured{width:72px;height:72px;font-size:43px}}
