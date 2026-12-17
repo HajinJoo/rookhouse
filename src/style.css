@@ -885,3 +885,17 @@ body > #rookhouse-invitation-notifications{
 @media(max-width:460px){.play-menu-card{min-height:76px;grid-template-columns:36px minmax(0,1fr) 10px;gap:9px}.play-menu-card strong{font-size:16px}.play-menu-card small{font-size:11px}.menu-emblem{width:36px;height:36px}.standing-header,.standing-row{grid-template-columns:20px minmax(0,1fr) repeat(3,22px);gap:5px}.bracket-round{min-width:156px;width:156px}.lobby-players{grid-template-columns:1fr}.variant-catalog-row strong{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.tournament-champion,.menu-next{animation:none!important;transition:none!important}}
 .no-motion .tournament-champion,.no-motion .menu-next{animation:none!important;transition:none!important}
+
+/* Every round shares the same grid height so paired feeder lines meet exactly. */
+.bracket-grid{--bracket-slot:136px}
+.bracket-column{display:grid;grid-template-rows:repeat(var(--matches),minmax(0,1fr));gap:0;min-height:calc(var(--first-matches)*var(--bracket-slot));align-items:center;justify-content:stretch}
+.bracket-match{height:110px;min-height:110px}
+.bracket-connector{display:none}
+.bracket-round:not(:last-child) .bracket-connector{display:block;position:absolute;left:calc(100% + 16px);width:1px;height:calc(var(--stride)*var(--bracket-slot)/2);background:#777e6d;pointer-events:none}
+.bracket-round:not(:last-child) .bracket-match:nth-child(odd) .bracket-connector{top:50%}
+.bracket-round:not(:last-child) .bracket-match:nth-child(even) .bracket-connector{bottom:50%}
+.bracket-round:not(:last-child) .bracket-match::after{width:17px}
+.bracket-round:not(:first-child) .bracket-match::before{width:16px}
+.bracket-match-caption{padding-bottom:5px}
+.bracket-player{min-height:25px}
+.bracket-watch{padding-top:4px}
