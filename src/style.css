@@ -589,3 +589,15 @@ body > #rookhouse-invitation-notifications{
 @keyframes laser-victim{0%{opacity:1;filter:brightness(1);transform:translate(-50%,-50%) scale(1)}28%{opacity:1;filter:sepia(1) saturate(3) brightness(1.25)}100%{opacity:0;filter:grayscale(1) brightness(.3);transform:translate(-50%,-50%) scale(.45)}}
 @media(prefers-reduced-motion:reduce){.laser-fx{display:none}.laser-power-button{transition:none}}
 .no-motion .laser-fx{display:none}
+
+/* Rookhouse presence — a small status marker, not a live-activity tracker. */
+.useravatar{position:relative;overflow:visible}
+.presence-dot{position:absolute;right:-3px;bottom:-3px;width:11px;height:11px;border:2px solid #292b27;border-radius:50%;background:#858981;box-sizing:content-box;pointer-events:auto;z-index:1}
+.presence-dot.is-online{background:#83cc58;box-shadow:0 0 0 1px #83cc5833}
+.useravatar.large .presence-dot{width:15px;height:15px;right:-3px;bottom:-3px;border-width:3px}
+.friend-pills .presence-dot{width:8px;height:8px}
+.presence-text{display:inline-flex;align-items:center;gap:4px;color:#a1a39e;font-size:inherit;white-space:nowrap}
+.presence-text::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.presence-text.is-online{color:#95d573}
+.profile-intro>.presence-text{font-size:11px;margin-top:3px}
+.presence-dot[hidden],.presence-text[hidden]{display:none!important}
