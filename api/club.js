@@ -7,7 +7,19 @@ import { randomBytes, scryptSync } from 'node:crypto';
 const hash = (password, salt) => scryptSync(password, salt, 32).toString('hex');
 const fail = message => { throw new Error(message); };
 const id = () => randomBytes(12).toString('hex');
-const publicUser = user => ({ name: user.name, rating: user.rating, friends: user.friends });
+// Presence is intentionally coarse: only an online boolean leaves the server.
+const PRESENCE_TTL_MS=60000, PRESENCE_WRITE_MS=15000;
+function isOnline(user,now=Date.now()){
+  const seen=user?.lastSeen;
+  return Number.isFinite(seen)&&seen>0&&seen<=now&&now-seen<PRESENCE_TTL_MS;
+}
+function touchPresence(user,now=Date.now()){
+  if(!Number.isFinite(user.lastSeen)||user.lastSeen>now||now-user.lastSeen>=PRESENCE_WRITE_MS){
+    user.lastSeen=now;return true;
+  }
+  return false;
+}
+const publicUser = (user,now) => ({ name: user.name, rating: user.rating, friends: user.friends, online:isOnline(user,now) });
 const normalizeName = value => String(value || '').trim().toLowerCase();
 
 function chessFor(game) {
@@ -206,8 +218,11 @@ export default async function handler(req, res) {
         } else fail('Unknown action');
       }
 
-      reply.me = publicUser(me);
-      reply.players = Object.values(state.users).map(user => ({ name: user.name, rating: user.rating }));
+      const presenceNow=Date.now();
+      // Existing authenticated polling doubles as a heartbeat. Keep CAS writes sparse.
+      if (touchPresence(me,presenceNow)) dirty=true;
+      reply.me = publicUser(me,presenceNow);
+      reply.players = Object.values(state.users).map(user => ({ name: user.name, rating: user.rating, online:isOnline(user,presenceNow) }));
       reply.games = Object.values(state.games);
       reply.challenges = Object.values(state.challenges).filter(invite => invite.from === me.name || invite.to === me.name);
       if (typeof challenge === 'string' && /^[a-f0-9]{24}$/.test(challenge)) {
