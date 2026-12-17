@@ -725,14 +725,14 @@ function playerCaptureHistory(){
   const moves=c.history({verbose:true});
   return page==='review'&&analysis?moves.slice(0,Math.max(0,reviewIndex+1)):moves;
 }
-function materialDisplay(color,position,moves){
+function materialDisplay(color,position,moves,set){
   const opponent=color==='w'?'b':'w',counts=capturedCounts(moves,color);
   const advantage=Math.max(0,(color==='w'?1:-1)*materialBalance(position));
   const groups=capturedOrder.filter(type=>counts[type]>0);
   if(!groups.length&&!advantage)return '';
   const label=groups.map(type=>counts[type]+' '+pieceLabels[type]+(counts[type]===1?'':'s')).join(', ');
   const description=(label?'Captured '+label:'No captures')+(advantage?'; material advantage +'+advantage:'');
-  return `<span class="material-display" role="img" aria-label="${esc(description)}" title="${esc(description)}">${groups.map(type=>`<span class="captured-group"><img src="${pieceSrc({color:opponent,type},fixedLegacyTheme()?.pieces)}" alt="" draggable="false">${counts[type]>1?`<span class="captured-count">${counts[type]}</span>`:''}</span>`).join('')}${advantage?`<span class="material-advantage">+${advantage}</span>`:''}</span>`;
+  return `<span class="material-display" role="img" aria-label="${esc(description)}" title="${esc(description)}">${groups.map(type=>`<span class="captured-group"><img src="${pieceSrc({color:opponent,type},set||fixedLegacyTheme()?.pieces)}" alt="" draggable="false">${counts[type]>1?`<span class="captured-count">${counts[type]}</span>`:''}</span>`).join('')}${advantage?`<span class="material-advantage">+${advantage}</span>`:''}</span>`;
 }
 function player(side){
 const color=side==='white'?'w':'b',g=current(),isBot=mode==='bot'&&botSide===color;
@@ -1097,7 +1097,7 @@ function snapshotWatch(){
   return {key,variant:room.variant,position:{boards:pos.boards.map(({n,count,turn,cells,pockets,last})=>({n,count,turn,cells,pockets,last}))},clocks:room.clocks.map((_,i)=>variantRemaining(room,i)),started:true,result:r?r.draw?'draw':roomTeam(room,0)===r.winner?'win':'loss':null};
  }
  const r=result(),started=botLaser?botLaserPly>0:c.history().length>0,now=Date.now(),last=c.history({verbose:true}).at(-1);
- const clocks=['w','b'].map(side=>Math.max(0,clock[side==='w'?'whiteMs':'blackMs']-(!r&&started&&c.turn()===side?Math.max(0,now-clock.updated):0)));
+ const clocks=['w','b'].map(side=>Math.max(0,clock[side==='w'?'whiteMs':'blackMs']-((!r||localResult)&&started&&c.turn()===side?Math.max(0,now-clock.updated):0)));
  return {key,variant:activeVariant(),botId:activeBot.id,botSide,fen:c.fen(),last:last?{from:last.from,to:last.to}:null,laser:botLaser,clocks,started,result:r?r==='draw'?'draw':r===(botSide==='w'?'white':'black')?'loss':'win':null,captures:localCaptured,dialogue:botMessages.at(-1)?.text||''};
 }
 async function sendWatch(payload,auth=token,keepalive=false){
@@ -1151,7 +1151,7 @@ function updateWatchClocks(){
 }
 function watchPlayer(w,position,color){
  const isBot=w.botSide===color,side=color==='w'?0:1,bot=getBot(w.botId),name=isBot?w.botName:w.owner;
- return `<div class="player match-player-row ${isBot?'bot-player-row':''}"><div class="playeridentity">${isBot?botAvatar(bot,'small'):userAvatar(name)}<div class="match-player-copy"><div class="match-player-heading"><strong>${esc(name)}</strong><small>${isBot?w.botElo:rating(name)} Elo</small></div>${materialDisplay(color,position,w.captures||[])}${isBot&&w.dialogue?`<div class="bot-avatar-bubble" data-bot-message="${esc(w.dialogue)}"><span>${esc(w.dialogue)}</span></div>`:''}</div></div><div class="clock ${w.turn===color&&!w.result?'active':''}" data-watch-clock="${side}">${timeText(watchClockValue(w,side))}</div></div>`;
+ return `<div class="player match-player-row ${isBot?'bot-player-row':''}"><div class="playeridentity">${isBot?botAvatar(bot,'small'):userAvatar(name)}<div class="match-player-copy"><div class="match-player-heading"><strong>${esc(name)}</strong><small>${isBot?w.botElo:rating(name)} Elo</small></div>${materialDisplay(color,position,w.captures||[],fixedLegacyThemes[w.variant]?.pieces)}${isBot&&w.dialogue?`<div class="bot-avatar-bubble" data-bot-message="${esc(w.dialogue)}"><span>${esc(w.dialogue)}</span></div>`:''}</div></div><div class="clock ${w.turn===color&&!w.result?'active':''}" data-watch-clock="${side}">${timeText(watchClockValue(w,side))}</div></div>`;
 }
 function watchBoard(w,position){
  const fixed=fixedLegacyThemes[w.variant];
@@ -1415,6 +1415,7 @@ else if(page==='learn')content=learnView();
 else if(page==='login'||page==='register')content=authView();
 const isAuth=page==='login'||page==='register';document.body.dataset.background=(page==='settings'&&settingsSection==='board')?appearanceDraft.background:prefs.background;document.documentElement.dataset.motion=prefs.animationStyle;document.documentElement.classList.toggle('no-motion',!prefs.animations||prefs.reduceFlash);document.documentElement.classList.toggle('sidebar-small',localStorage.getItem('rook-sidebar')==='small');
 app.innerHTML=`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content ${oldPage!==page?'enter':''}">${content}</div></main>${toast()}${promotionChooser()}<div id="celebration-root"></div>`;
+if(watchKey()&&((page==='game'&&result())||(page==='variant-room'&&customLocal?.position.result)))queueMicrotask(()=>void publishWatchTick());
 const newBubble=app.querySelector('[data-bot-message]');if(newBubble&&newBubble.dataset.botMessage!==oldBotMessage)newBubble.classList.add('bot-bubble-enter');
 renderedPage=page;lastRenderedFen=c.fen();restoreScroll(previousScroll);if(page==='spectate')updateWatchClocks();else if(page==='variant-room')updateCustomClocks();else updateClocks();renderBoardMarkup();refreshInvitationNotifications();
 if(pendingLaserFx?.length&&page==='game'){const effects=pendingLaserFx,room=gameId;pendingLaserFx=null;effects.forEach((effect,i)=>{if(i===0)playLaserEffect(effect);else setTimeout(()=>{if(gameId===room&&page==='game')playLaserEffect(effect);},i*760);});}
