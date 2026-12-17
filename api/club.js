@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { Chess } from 'chess.js';
+import { normalizeVariant, modeOutcome } from '../src/variants.js';
+import { tournamentAction, advanceTournaments } from '../src/tournament.js';
 import { randomBytes, scryptSync } from 'node:crypto';
 
 // The server is authoritative for matches, turns, clocks and Elo.
@@ -114,7 +116,7 @@ export default async function handler(req, res) {
 
   const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   try {
-    const { action, token, name, password, target, game, move, settings, challenge } = req.body || {};
+    const { action, token, name, password, target, game, move, settings, challenge, tournament } = req.body || {};
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data: row, error } = await db.from('club_state').select('*').eq('id', 1).single();
       if (error) throw error;
@@ -122,6 +124,7 @@ export default async function handler(req, res) {
       state.users ||= {};
       state.games ||= {};
       state.challenges ||= {};
+      state.tournaments ||= {};
       let reply = {};
       let me = Object.values(state.users).find(user => user.token === token && token);
       let dirty = true;
@@ -143,7 +146,10 @@ export default async function handler(req, res) {
       } else {
         if (!me) fail('Sign in first.');
         const match = state.games[game];
-        if (action === 'friend') {
+        if (typeof action==='string'&&action.startsWith('tournament_')) {
+          const t=tournamentAction(state,me,action,tournament,id);
+          reply.tournamentId=t.id;
+        } else if (action === 'friend') {
           const username = normalizeName(target);
           if (!state.users[username] || username === me.name) fail('Unknown player');
           if (!me.friends.includes(username)) me.friends.push(username);
@@ -153,10 +159,12 @@ export default async function handler(req, res) {
           const minutes = Number(settings?.minutes), increment = Number(settings?.increment);
           if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60 || !Number.isInteger(increment) || increment < 0 || increment > 30)
             fail('Invalid clock');
+          const variant=normalizeVariant(settings?.variant);
+          if(settings?.variant&&variant!==settings.variant)fail('That variant is not yet playable.');
           const challengeId = id();
           state.challenges[challengeId] = {
             id: challengeId, from: me.name, to: username || null,
-            minutes, increment, variant: settings?.variant==='laser'?'laser':'standard', rated: settings?.variant==='laser'?false:!!settings.rated,
+            minutes, increment, variant, rated: variant==='standard'&&!!settings.rated,
             color: ['white', 'black'].includes(settings.color) ? settings.color : 'random',
             createdAt: Date.now()
           };
@@ -185,7 +193,7 @@ export default async function handler(req, res) {
               id: gameId, challengeId: challenge, createdAt: Date.now(),
               white, black: white === invite.from ? me.name : invite.from,
               moves: [], whiteMs: invite.minutes * 60000, blackMs: invite.minutes * 60000,
-              increment: invite.increment, rated: invite.variant==='laser'?false:invite.rated, variant:invite.variant==='laser'?'laser':'standard', ...(invite.variant==='laser'?{laser:laserInitial(),fen:new Chess().fen(),effect:null,effects:[]}:{}), updated: Date.now(), result: null
+              increment: invite.increment, rated: normalizeVariant(invite.variant)==='standard'&&invite.rated, variant:normalizeVariant(invite.variant), ...(invite.variant==='laser'?{laser:laserInitial(),fen:new Chess().fen(),effect:null,effects:[]}:{}), updated: Date.now(), result: null
             };
             reply.game = gameId;
           }
@@ -204,8 +212,8 @@ export default async function handler(req, res) {
               match.moves.push(played.san);
               if(match.variant==='laser'){trackLaserPawn(match,played);match.fen=position.fen();}
               match.updated = Date.now();
-              if (position.isCheckmate()) finish(state, match, side);
-              else if (position.isDraw()) finish(state, match, 'draw');
+              const outcome=modeOutcome(normalizeVariant(match.variant),position);
+              if(outcome)finish(state,match,outcome);
             }
           }
         } else if (action === 'state') {
@@ -218,12 +226,14 @@ export default async function handler(req, res) {
         } else fail('Unknown action');
       }
 
+      if(advanceTournaments(state,id))dirty=true;
       const presenceNow=Date.now();
       // Existing authenticated polling doubles as a heartbeat. Keep CAS writes sparse.
       if (touchPresence(me,presenceNow)) dirty=true;
       reply.me = publicUser(me,presenceNow);
       reply.players = Object.values(state.users).map(user => ({ name: user.name, rating: user.rating, online:isOnline(user,presenceNow) }));
-      reply.games = Object.values(state.games);
+      reply.tournaments=Object.values(state.tournaments).filter(t=>t.players.includes(me.name));
+      reply.games = Object.values(state.games).filter(g=>!g.tournamentId||state.tournaments[g.tournamentId]?.players.includes(me.name));
       reply.challenges = Object.values(state.challenges).filter(invite => invite.from === me.name || invite.to === me.name);
       if (typeof challenge === 'string' && /^[a-f0-9]{24}$/.test(challenge)) {
         const invite = state.challenges[challenge];
