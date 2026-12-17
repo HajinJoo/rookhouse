@@ -230,21 +230,33 @@ function fireBotLaser(target){
 function laserReady(){return page==='game'&&!result()&&!busy&&laserGame()&&playerColor()===c.turn();}
 function laserPawnAt(sq){return laserGame()&&page==='game'&&['w','b'].some(side=>laserState()?.[side]?.active&&laserState()[side].first===sq);}
 async function activateLaser(){
+  if(page!=='game'||result()||analysis)return;
+  if(!laserGame()&&mode==='bot'){
+    if(busy||playerColor()!==c.turn()){notice='Wait for your turn, then hold Ctrl and press comma (,).';render();return;}
+    const moves=c.history({verbose:true});
+    botLaser={w:{first:null,seen:false,active:false},b:{first:null,seen:false,active:false}};
+    for(const move of moves)trackBotLaserPawn(move);
+    const own=botLaser[playerColor()];
+    if(!own.first){botLaser=null;notice=own.seen?'Your first moved pawn has already been captured or promoted.':'Move a pawn first, then hold Ctrl and press comma (,).';render();return;}
+    botLaserPly=moves.length;queuedPremove=null;
+    notice='Laser Chess enabled for this bot match.';
+  }
+  if(!laserGame()){notice='Choose Laser Chess before starting an online match.';render();return;}
   if(!laserReady()){notice='Laser Chess: wait for your turn.';render();return;}
   const own=laserOwn();
-  if(!own?.first){notice='Move your first pawn before activating.';render();return;}
+  if(!own?.first){notice=own?.seen?'Your first moved pawn has already been captured or promoted.':'Move your first pawn before activating.';render();return;}
   if(own.active){laserTargeting=!laserTargeting;selected=laserTargeting?own.first:null;render();return;}
   if(mode==='bot'){
     const pawn=c.get(own.first);
     if(!pawn||pawn.type!=='p'||pawn.color!==playerColor()){notice='Your first moved pawn is no longer available.';render();return;}
-    own.active=true;pendingLaserFx=[{kind:'transform',from:own.first,color:playerColor()}];render();return;
+    own.active=true;selected=own.first;laserTargeting=true;pendingLaserFx=[{kind:'transform',from:own.first,color:playerColor()}];render();return;
   }
   busy=true;try{await action('laser_transform',{game:gameId});}finally{busy=false;render();}
 }
 function laserControls(){
   if(!laserGame())return '';
   const own=laserOwn(),enabled=laserReady()&&!!own?.first;
-  return `<div class="laser-controls"><div><span class="laser-mode-tag">⚡ LASER CHESS · CASUAL</span><strong>${own?.active?'Laser pawn active':own?.first?'Your first pawn is ready':own?.seen?'First pawn captured or promoted':'Move a pawn to unlock the ability'}</strong><small>${own?.active?'Select your transformed pawn, then an opposing piece. Kings are protected.':'Ctrl + , transforms your first moved pawn on your turn.'}</small></div>${own?`<button type="button" class="laser-power-button" data-do="activateLaser" ${enabled?'':'disabled'}>${own.active?(laserTargeting?'Cancel aim':'⚡ Aim laser'):'⚡ Transform pawn'}</button>`:''}</div>`;
+  return `<div class="laser-controls"><div><span class="laser-mode-tag">⚡ LASER CHESS · CASUAL</span><strong>${own?.active?'Laser pawn active':own?.first?'Your first pawn is ready':own?.seen?'First pawn captured or promoted':'Move a pawn to unlock the ability'}</strong><small>${own?.active?'Select your transformed pawn, then an opposing piece. Kings are protected.':'Hold Ctrl and press the comma (,) key on your turn to transform your first moved pawn.'}</small></div>${own?`<button type="button" class="laser-power-button" data-do="activateLaser" ${enabled?'':'disabled'}>${own.active?(laserTargeting?'Cancel aim':'⚡ Aim laser'):'⚡ Transform pawn'}</button>`:''}</div>`;
 }
 function playLaserEffect(effect){
   if(!effect||page!=='game'||!laserGame())return;
@@ -811,7 +823,7 @@ function boardCard(fen,title,action,buttonText,lead){return `<div class="launch-
 function dashboard(){const me=getMe(),games=state?.games||[],mine=games.filter(g=>[g.white,g.black].includes(me?.name)),finished=mine.filter(g=>g.result),wins=finished.filter(g=>(g.result==='white'?g.white:g.result==='black'?g.black:null)===me?.name).length;
 const puzzleFen=puzzles[0].fen;const trainingFen='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 return `<div class="dashboard"><div class="top-feature"><div class="feature-logo">${ico('trophy',38)}</div><div><span class="eyebrow">THE ROOKHOUSE CHESS CLUB</span><h2>Every move is a new opportunity.</h2><p>Play, learn, and climb the board — together.</p></div>${go('play',`Play now ${ico('arrow',17)}`,'primary')}</div><div class="dashhead"><div><h3>${me?`Welcome back, ${esc(me.name)}`:'Welcome to Rookhouse'}</h3><p>${me?'Your next great game is one move away.':'Your chess club, ready when you are.'}</p></div><div class="user-metrics">${ico('medal',20)} ${me?`${me.rating} Elo`:'Guest player'}</div></div><div class="launch-grid"><section class="quicklaunch"><div class="quick-title">${ico('bolt',19)} Play online</div><p>Choose your clock and challenge a friend.</p><div class="quick-clock">${[[3,0],[5,0],[10,0],[15,10]].map(([m,i])=>`<button class="time-chip ${prefs.minutes===m&&prefs.increment===i?'selected':''}" data-minutes="${m}" data-increment="${i}">${timeName(m,i)}</button>`).join('')}</div>${go('play',`Start playing ${ico('arrow',16)}`,'primary full')}${go('friends',`${ico('friends',16)} Play a friend`,'subdued-btn full')}${go('history',`${ico('history',16)} Your games`,'subdued-btn full')}</section>${boardCard(puzzleFen,'Daily tactic','puzzles','Solve puzzle',`${ico('puzzle',16)} MATE IN ONE`)}${boardCard(trainingFen,'Challenge a bot','bots','Play a bot',`${ico('robot',16)} BOT TRAINING`)}</div><div class="dashboard-bottom"><section class="dash-panel"><div class="section-header"><h3>${ico('history',17)} Recent matches</h3>${go('history','View all →','quiet')}</div>${gameList(mine,5)}</section><div class="sidebar-stack"><section class="dash-panel"><h3>${ico('chart',18)} Club snapshot</h3><div class="statline"><span>Online Elo</span><strong>${me?.rating??'—'}</strong></div><div class="statline"><span>Games played</span><strong>${mine.length}</strong></div><div class="statline"><span>Wins</span><strong>${wins}</strong></div><div class="statline"><span>Win rate</span><strong>${finished.length?Math.round(wins/finished.length*100)+'%':'—'}</strong></div></section><section class="dash-panel"><h3>${ico('friend',18)} Friends</h3><div class="avatarstack">${(me?.friends||[]).slice(0,5).map(f=>`<span title="${esc(f)}">${userAvatar(f)}</span>`).join('')||'<p>No friends added yet.</p>'}</div>${go('friends','Find players →','quiet')}</section></div></div></div>`;}
-function setupPanel(bot=false){return `<div class="setup-card"><div class="panel-name">${bot?'Play against a bot':'Play on one device'}</div><div class="panel-inset"><div class="panel-caption">${bot?'BOT DIFFICULTY':'GAME SETTINGS'}</div>${bot?`<div class="difficulty-choices">${[['1','Easy','Casual play'],['2','Medium','A fair challenge'],['3','Hard','Plans ahead']].map(([n,t,d])=>`<button class="difficulty ${botLevel===Number(n)?'active':''}" data-level="${n}">${ico('robot',20)}<strong>${t}</strong><small>${d}</small></button>`).join('')}</div>`:''}<label class="panel-caption">PLAY AS</label><select id="color">${['random','white','black'].map(col=>`<option value="${col}" ${col===prefs.color?'selected':''}>${col[0].toUpperCase()+col.slice(1)}</option>`).join('')}</select>${bot?`<div class="panel-caption">GAME TYPE</div>${gameTypePicker()}${laserChoice?'<p class="minor-hint">Use Ctrl + , on your turn after moving your first pawn. The bot plays normal moves and can capture your laser pawn.</p>':''}`:''}<div class="panel-caption">TIME CONTROL</div>${timePicker()}<button class="primary full big-start" data-do="${bot?'bot':'local'}">${bot?'Start bot game':'Start local match'} ${ico('arrow',17)}</button></div></div>`;}
+function setupPanel(bot=false){return `<div class="setup-card"><div class="panel-name">${bot?'Play against a bot':'Play on one device'}</div><div class="panel-inset"><div class="panel-caption">${bot?'BOT DIFFICULTY':'GAME SETTINGS'}</div>${bot?`<div class="difficulty-choices">${[['1','Easy','Casual play'],['2','Medium','A fair challenge'],['3','Hard','Plans ahead']].map(([n,t,d])=>`<button class="difficulty ${botLevel===Number(n)?'active':''}" data-level="${n}">${ico('robot',20)}<strong>${t}</strong><small>${d}</small></button>`).join('')}</div>`:''}<label class="panel-caption">PLAY AS</label><select id="color">${['random','white','black'].map(col=>`<option value="${col}" ${col===prefs.color?'selected':''}>${col[0].toUpperCase()+col.slice(1)}</option>`).join('')}</select>${bot?`<div class="panel-caption">GAME TYPE</div>${gameTypePicker()}${laserChoice?'<p class="minor-hint">Hold Ctrl and press comma (,) together on your turn after moving your first pawn. The bot plays normal moves and can capture your laser pawn.</p>':''}`:''}<div class="panel-caption">TIME CONTROL</div>${timePicker()}<button class="primary full big-start" data-do="${bot?'bot':'local'}">${bot?'Start bot game':'Start local match'} ${ico('arrow',17)}</button></div></div>`;}
 function setupLayout(bot=false){return `<div class="play-grid"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('game',15)} GAME PREVIEW</div></div><div class="player preview-player">${userAvatar(bot?'Rook Bot':'Player 2')}<div><strong>${bot?'Rook Bot':'Player 2'}</strong><small>${bot?'Ready to practice':'Local opponent'}</small></div><span class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</span></div>${boardView(false)}<div class="player preview-player">${userAvatar('You')}<div><strong>${esc(currentUserName()||'You')}</strong><small>White pieces</small></div><span class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</span></div></div>${setupPanel(bot)}</div>`;}
 function authView(){const login=page==='login';return `<div class="auth-scene"><div class="auth-graphic"><div class="auth-overlay"><div class="eyebrow">WELCOME TO THE CLUB</div><h1>Think ahead.<br>Play boldly.</h1><p>Great games start with one move.</p><div class="auth-hero-piece">♞</div></div></div><div class="auth-panel"><div class="auth-logo">♜ <span>rookhouse<small>YOUR CHESS CLUB</small></span></div><div class="eyebrow">${login?'WELCOME BACK':'JOIN ROOKHOUSE'}</div><h1>${login?'Sign in to play.':'Create your account.'}</h1><p class="auth-sub">${login?'Continue your chess journey and find your next match.':'Join a friendly space to learn and compete.'}</p><form id="auth-form"><label>Username<input id="name" placeholder="Your username" autocomplete="username" minlength="3" maxlength="20" value="${esc(authName)}" required></label><label>Password<input id="password" placeholder="At least 8 characters" autocomplete="${login?'current-password':'new-password'}" minlength="8" type="password" value="${esc(authPassword)}" required></label><button class="primary big-start full" type="submit">${login?'Sign in':'Create account'} ${ico('arrow',19)}</button></form><p class="auth-swap">${login?'New to Rookhouse?':'Already have an account?'} ${go(login?'register':'login',login?'Create an account':'Sign in','quiet')}</p><p class="auth-fineprint">Your account stays connected to the existing Rookhouse club.</p></div></div>`;}
 function friendsView(){const me=getMe();if(!me)return gate('Connect with players','Sign in to send friend requests, challenge players, and spectate matches.');const friends=me.friends||[],games=state?.games||[];const matches=state?.players?.filter(p=>p.name!==me.name&&p.name.includes(slug(friendSearch)))||[];return `<div class="profile-layout"><section class="dash-panel"><div class="section-header"><h2>Friends <span class="muted">(${friends.length})</span></h2></div><div class="friends-search">${ico('search',19)}<input id="friend" placeholder="Enter an exact username to add" value="${esc(friendDraft)}"><button class="primary" data-do="friend">Add friend</button></div>${friends.length?friends.map(f=>`<div class="friend-row">${userAvatar(f)}<div class="friend-name"><strong>${esc(f)}</strong><small>${rating(f)} Elo</small></div><button class="smallbtn" data-target="${esc(f)}">${ico('play',16)} Challenge</button></div>`).join(''):'<div class="list-empty">Your friends will appear here after you add someone.</div>'}<h3 class="sectiontitle">Find players</h3><input id="friend-search" placeholder="Search club members" value="${esc(friendSearch)}">${matches.filter(p=>!friends.includes(p.name)).slice(0,10).map(p=>`<div class="friend-row">${userAvatar(p.name)}<div class="friend-name"><strong>${esc(p.name)}</strong><small>${p.rating} Elo</small></div><button class="smallbtn" data-friend="${esc(p.name)}">Add</button></div>`).join('')}</section><div class="sidebar-stack"><section class="dash-panel"><h3>${ico('friend',17)} Challenges</h3>${challengeList()}</section><section class="dash-panel"><h3>${ico('eye',17)} Spectate friends</h3>${gameList(games.filter(g=>!g.result&&(friends.includes(g.white)||friends.includes(g.black))),5)}</section></div></div>`;}
@@ -1063,10 +1075,35 @@ app.addEventListener('pointerup',event=>{
   renderBoardMarkup();
 });
 app.addEventListener('pointercancel',event=>{if(annotationDrag?.id===event.pointerId){annotationDrag=null;renderBoardMarkup();}});
-window.addEventListener('keydown',event=>{
-  if(event.ctrlKey&&!event.altKey&&!event.metaKey&&(event.key===','||event.code==='Comma')&&page==='game'&&laserGame()&&!event.target?.matches?.('input,textarea,select,[contenteditable]')){
-    event.preventDefault();if(!event.repeat)void activateLaser();return;
+// Detect a physical two-key chord, including comma-first and Ctrl-first.
+function createLaserShortcut({allowed,activate}){
+  let commaDown=false,latched=false;
+  const isComma=e=>e.code==='Comma'||e.key===',';
+  const isCtrl=e=>e.key==='Control'||e.code==='ControlLeft'||e.code==='ControlRight';
+  const reset=()=>{commaDown=false;latched=false;};
+  function down(e){
+    if(!allowed(e)){reset();return false;}
+    if(isComma(e))commaDown=true;
+    if(!(isComma(e)||isCtrl(e))||!(e.ctrlKey||isCtrl(e))||!commaDown||e.altKey||e.metaKey)return false;
+    e.preventDefault();
+    if(!latched&&!e.repeat){latched=true;activate();}
+    return true;
   }
+  function up(e){
+    if(isComma(e))commaDown=false;
+    if(!commaDown||!e.ctrlKey)latched=false;
+  }
+  return {down,up,reset};
+}
+const laserShortcut=createLaserShortcut({
+  allowed:e=>page==='game'&&!result()&&!analysis&&!e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'),
+  activate:()=>void activateLaser()
+});
+window.addEventListener('keydown',laserShortcut.down,true);
+window.addEventListener('keyup',laserShortcut.up,true);
+window.addEventListener('blur',laserShortcut.reset);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)laserShortcut.reset();});
+window.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&laserTargeting){laserTargeting=false;selected=null;render();return;}
   if(event.key==='Escape'&&page==='game'&&result()&&!gameEndUI.dismissed){gameEndUI.dismissed=true;render();return;}
   if(event.key==='Escape'&&(annotationArrows.length||annotationSquares.size)){
