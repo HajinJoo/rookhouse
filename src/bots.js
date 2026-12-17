@@ -539,19 +539,79 @@ export const BOTS=[
       "win": "Analyzing candidate moves. Well played!",
       "draw": "A balanced finish. Session complete."
     }
+  },
+{
+  "id": "gxldennnn",
+  "name": "Gxldennnn",
+  "elo": 500,
+  "category": "Personalities",
+  "color": "#777b7d",
+  "tag": "Tactical ideas, occasional big mistakes",
+  "depth": 3,
+  "error": 0.35,
+  "style": "tactical-blunders",
+  "delay": 850,
+  "lines": {
+    "intro": "I can see the next moves already.",
+    "move": "I see a line here.",
+    "capture": "That was part of the plan.",
+    "win": "mate, mate, mate...",
+    "lose": "I missed that one.",
+    "draw": "So close to mate."
   }
+},
+{
+  "id": "sonneti-larper",
+  "name": "SonnetiLarper",
+  "elo": 200,
+  "category": "Personalities",
+  "color": "#303030",
+  "tag": "Unpredictable gambit enthusiast",
+  "depth": 1,
+  "error": 0.85,
+  "style": "random",
+  "delay": 760,
+  "lines": {
+    "intro": "Time for a legacy game.",
+    "move": "It's all part of the gambit.",
+    "capture": "The gambit is working.",
+    "win": "My gabit my legacy",
+    "lose": "We go again.",
+    "draw": "A legacy performance."
+  }
+}
 ];
 export const getBot=id=>BOTS.find(bot=>bot.id===id)||BOTS[0];
-export function botLine(bot,event,move){
+export function botLine(bot,event,move,advantage=0,random=Math.random){
+  const ahead=event==='win'||((event==='move'||event==='capture')&&advantage>=180);
+  if(ahead&&bot.id==='gxldennnn')return 'mate, mate, mate...';
+  if(ahead&&bot.id==='sonneti-larper')return random()<.5?'Oh my gosh thats alien gambit':'My gabit my legacy';
   if(bot.id==='mf-bot'&&move?.piece==='r')return 'Sacrifice the ROOK';
   const line=bot.lines[event]||bot.lines.move;
   if(bot.id==='ziathegoat')return 'HarrisLarpity '+line;
   return line;
 }
-export function chooseBotMove(bot,game,ranked,random=Math.random,ply=game.history().length){
+// Per-match targets, not shared across games. Two intentional tactical errors
+// are attempted when suitable legal alternatives exist; short games may end first.
+export function createBotSession(random=Math.random){
+  return {turns:0,blunders:0,targets:[5+Math.floor(random()*5),13+Math.floor(random()*8)]};
+}
+export function chooseBotMove(bot,game,ranked,random=Math.random,ply=game.history().length,session=null){
   const list=ranked(game,bot.style==='worst'&&ply<6?2:bot.depth);
   if(!list.length)return null;
   if(bot.style==='worst')return ply<6?list[0]:list.at(-1);
+  if(bot.style==='tactical-blunders'){
+    const turn=session?++session.turns:Math.floor(ply/2)+1;
+    const best=list[0];
+    if(best.score>=99000)return best;
+    const due=session&&session.blunders<session.targets.length&&turn>=session.targets[session.blunders];
+    if(due){
+      const errors=list.filter(m=>best.score-m.score>=250&&best.score-m.score<=1200&&m.score> -99000);
+      if(errors.length){session.blunders++;return errors[Math.floor(random()*errors.length)];}
+    }
+    const reasonable=list.filter(m=>best.score-m.score<=120);
+    return random()<bot.error?reasonable[Math.floor(random()*reasonable.length)]:best;
+  }
   let error=bot.error;
   if(bot.style==='adaptive')error=list[0].score>350?Math.max(error,.65):list[0].score< -250?.03:error;
   if(random()<error){
