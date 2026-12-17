@@ -607,8 +607,13 @@ function addBotSpeech(event,move){
   botMessages=botMessages.slice(-3);
 }
 function variantRanked(position,depth,variant){
- const sign=position.turn()==='w'?1:-1;const moves=position.moves({verbose:true});const scores=ranked(position,Math.min(depth,2));const bySan=new Map(scores.map(m=>[m.san,m.score]));
- return moves.map(m=>{position.move(m);let score;try{const r=modeOutcome(variant,position);if(r)score=r==='draw'?0:(r==='white'?1:-1)*sign*100000;else {score=bySan.get(m.san)||0;if(variant==='threecheck'){const checks=checkCount(position);score+=sign*(checks.w-checks.b)*180;}if(variant==='hill'){for(const p of position.board().flat())if(p?.type==='k')score+=sign*(p.color==='w'?1:-1)*(7-Math.abs(p.square.charCodeAt(0)-100.5)-Math.abs(Number(p.square[1])-4.5))*35;}}}finally{position.undo();}return {san:m.san,score,from:m.from,to:m.to,promotion:m.promotion};}).sort((a,b)=>b.score-a.score);
+ const sign=position.turn()==='w'?1:-1;
+ function score(){const r=modeOutcome(variant,position);if(r)return r==='draw'?0:(r==='white'?1:-1)*sign*100000;
+ let n=evaluate(position)*sign;
+ if(variant==='threecheck'){const checks=checkCount(position),value=k=>k===2?650:k===1?190:0;n+=sign*(value(checks.w)-value(checks.b));}
+ if(variant==='hill'){for(const p of position.board().flat())if(p?.type==='k')n+=sign*(p.color==='w'?1:-1)*(7-Math.abs(p.square.charCodeAt(0)-100.5)-Math.abs(Number(p.square[1])-4.5))*110;}
+ return n;}
+ return position.moves({verbose:true}).map(m=>{position.move(m);let value;try{value=score();if(depth>=2&&!modeOutcome(variant,position)){const replies=position.moves({verbose:true});let worst=Infinity;for(const reply of replies){position.move(reply);try{worst=Math.min(worst,score());}finally{position.undo();}}if(Number.isFinite(worst))value=worst;}}finally{position.undo();}return {san:m.san,score:value,from:m.from,to:m.to,promotion:m.promotion};}).sort((a,b)=>b.score-a.score);
 }
 function scheduleBot(){
   clearTimeout(botTimer);
@@ -1076,8 +1081,8 @@ function executeCustomMove(index,move){
 function customCelebrateIfWon(){const room=getCustomRoom();if(!room||room.status!=='finished'||room.position.result?.draw)return;const seat=customRoomId?room.players.indexOf(getMe()?.name):room.botMode?0:-1,key=room.id+':'+room.createdAt+':'+room.position.result.winner;if(seat>=0&&roomTeam(room,seat)===room.position.result.winner&&customCelebrated!==key){customCelebrated=key;celebrate();}}
 function updateCustomClocks(){const room=getCustomRoom();if(!room||room.status!=='running')return;if(!customRoomId&&tickVariantRoom(room)){customSelection=null;customPromotion=null;render();customCelebrateIfWon();return;}for(const el of app.querySelectorAll('[data-custom-clock]'))el.textContent=timeText(variantRemaining(room,Number(el.dataset.customClock)));}
 function runCustomBots(){
- const room=getCustomRoom();if(customRoomId||!room?.botMode||room.status!=='running'||customPromotion)return;
- for(let offset=0;offset<room.position.boards.length;offset++){const i=((room.botBoardCursor||0)+offset)%room.position.boards.length,b=room.position.boards[i],seat=boardSeat(room,i,b.turn);if(seat===0)continue;const bot=getBot(room.botIds?.[seat]||selectedBotId),session=room.botSessions?.[seat];if(Date.now()<(room.nextBotAt||0))return;const m=customBotMove(room.position,i,Math.random,bot,session);if(m){try{const role=m.drop||b.cells[m.from]?.r;roomMove(room,i,m,seat);if(room.botSpeech)room.botSpeech[seat]=botLine(bot,m.capture?'capture':'move',{piece:role},variantBotScore(room.position,i,room.variant==='bughouse'?seat%2:seat));feedback(m.capture?'capture':'move');}catch(e){notice=e.message;}room.botBoardCursor=(i+1)%room.position.boards.length;room.nextBotAt=Date.now()+bot.delay;render();customCelebrateIfWon();return;}}
+ const room=getCustomRoom();if(customRoomId||!room?.botMode||room.status!=='running')return;
+ for(let offset=0;offset<room.position.boards.length;offset++){const i=((room.botBoardCursor||0)+offset)%room.position.boards.length,b=room.position.boards[i],seat=boardSeat(room,i,b.turn);if(seat===0||customPromotion?.board===i)continue;const bot=getBot(room.botIds?.[seat]||selectedBotId),session=room.botSessions?.[seat];if(Date.now()<(room.nextBotAt||0))return;const m=customBotMove(room.position,i,Math.random,bot,session);if(m){try{const role=m.drop||b.cells[m.from]?.r;roomMove(room,i,m,seat);if(room.botSpeech)room.botSpeech[seat]=botLine(bot,m.capture?'capture':'move',{piece:role},variantBotScore(room.position,i,room.variant==='bughouse'?seat%2:seat));feedback(m.capture?'capture':'move');}catch(e){notice=e.message;}room.botBoardCursor=(i+1)%room.position.boards.length;room.nextBotAt=Date.now()+bot.delay;render();customCelebrateIfWon();return;}}
 }
 
 /* Read-only bot watches; sharing does not turn practice games into rated games. */
