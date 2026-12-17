@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Chess } from 'chess.js';
 import { normalizeVariant, modeOutcome } from '../src/variants.js';
 import { tournamentAction, advanceTournaments } from '../src/tournament.js';
+import { variantRoomAction, tickVariantRoom } from '../src/variant-rooms.js';
 import { randomBytes, scryptSync } from 'node:crypto';
 
 // The server is authoritative for matches, turns, clocks and Elo.
@@ -116,7 +117,7 @@ export default async function handler(req, res) {
 
   const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   try {
-    const { action, token, name, password, target, game, move, settings, challenge, tournament } = req.body || {};
+    const { action, token, name, password, target, game, move, settings, challenge, tournament, variantRoom } = req.body || {};
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data: row, error } = await db.from('club_state').select('*').eq('id', 1).single();
       if (error) throw error;
@@ -125,6 +126,7 @@ export default async function handler(req, res) {
       state.games ||= {};
       state.challenges ||= {};
       state.tournaments ||= {};
+      state.variantRooms ||= {};
       let reply = {};
       let me = Object.values(state.users).find(user => user.token === token && token);
       let dirty = true;
@@ -146,7 +148,10 @@ export default async function handler(req, res) {
       } else {
         if (!me) fail('Sign in first.');
         const match = state.games[game];
-        if (typeof action==='string'&&action.startsWith('tournament_')) {
+        if (typeof action==='string'&&action.startsWith('variant_')) {
+          const room=variantRoomAction(state,me,action,variantRoom,id);
+          reply.variantRoomId=room.id;
+        } else if (typeof action==='string'&&action.startsWith('tournament_')) {
           const t=tournamentAction(state,me,action,tournament,id);
           reply.tournamentId=t.id;
         } else if (action === 'friend') {
@@ -227,12 +232,14 @@ export default async function handler(req, res) {
       }
 
       if(advanceTournaments(state,id))dirty=true;
+      for(const room of Object.values(state.variantRooms))if(tickVariantRoom(room))dirty=true;
       const presenceNow=Date.now();
       // Existing authenticated polling doubles as a heartbeat. Keep CAS writes sparse.
       if (touchPresence(me,presenceNow)) dirty=true;
       reply.me = publicUser(me,presenceNow);
       reply.players = Object.values(state.users).map(user => ({ name: user.name, rating: user.rating, online:isOnline(user,presenceNow) }));
       reply.tournaments=Object.values(state.tournaments).filter(t=>t.players.includes(me.name));
+      reply.variantRooms=Object.values(state.variantRooms).filter(r=>r.players.includes(me.name));
       reply.games = Object.values(state.games).filter(g=>!g.tournamentId||state.tournaments[g.tournamentId]?.players.includes(me.name));
       reply.challenges = Object.values(state.challenges).filter(invite => invite.from === me.name || invite.to === me.name);
       if (typeof challenge === 'string' && /^[a-f0-9]{24}$/.test(challenge)) {
