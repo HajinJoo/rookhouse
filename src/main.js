@@ -132,7 +132,7 @@ const invitationExitDurationMs=320;
 let invitationTimer=null;
 const incomingInvitations=()=>{
   const username=getMe()?.name;
-  return username?(state?.challenges||[]).filter(ch=>ch.to===username&&/^[a-f0-9]{24}$/.test(ch.id)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)):[];
+  return username?[...(state?.challenges||[]).filter(ch=>ch.to===username),...(state?.variantRooms||[]).filter(r=>r.status==='lobby'&&!r.accepted.includes(username)).map(r=>({id:r.id,from:r.host,to:username,variant:r.variant,minutes:r.minutes,increment:r.increment,rated:false,createdAt:r.createdAt,custom:true}))].filter(ch=>/^[a-f0-9]{24}$/.test(ch.id)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)):[];
 };
 function refreshInvitationNotifications(){
   const username=getMe()?.name||'';
@@ -172,7 +172,7 @@ function refreshInvitationNotifications(){
   invitationSignature=signature;
   if(!username){invitationRoot.innerHTML='';return;}
   if(!invitationCenterOpen&&!visible.length){invitationRoot.innerHTML='';return;}
-  const card=ch=>`<article class="invite-alert ${!invitationCenterOpen&&now>=(invitationExpires.get(ch.id)||0)?'invite-leaving':''}" data-invitation-id="${ch.id}"><div class="invite-alert-top"><div class="invite-avatar">${esc((ch.from||'?').slice(0,1).toUpperCase())}</div><div class="invite-alert-heading"><span>GAME INVITATION</span><strong>${esc(ch.from)} challenged you!</strong></div><button class="invite-close" type="button" data-invite-hide="${ch.id}" aria-label="Hide invitation from ${esc(ch.from)}">${ico('close',17)}</button></div><div class="invite-alert-details"><span>${ico('clock',15)} ${esc(timeName(ch.minutes,ch.increment))}</span><span>${ch.variant==='laser'?'⚡ Laser Chess · Casual':ch.rated?'Rated game':'Casual game'}</span></div><div class="invite-alert-actions"><button class="primary" data-invite-accept="${ch.id}" type="button">${ico('check',16)} Accept</button><button class="subdued-btn" data-invite-decline="${ch.id}" type="button">Decline</button></div></article>`;
+  const card=ch=>`<article class="invite-alert ${!invitationCenterOpen&&now>=(invitationExpires.get(ch.id)||0)?'invite-leaving':''}" data-invitation-id="${ch.id}"><div class="invite-alert-top"><div class="invite-avatar">${esc((ch.from||'?').slice(0,1).toUpperCase())}</div><div class="invite-alert-heading"><span>GAME INVITATION</span><strong>${esc(ch.from)} challenged you!</strong></div><button class="invite-close" type="button" data-invite-hide="${ch.id}" aria-label="Hide invitation from ${esc(ch.from)}">${ico('close',17)}</button></div><div class="invite-alert-details"><span>${ico('clock',15)} ${esc(timeName(ch.minutes,ch.increment))}</span><span>${ch.custom?esc(variantName(ch.variant))+' · Casual':ch.variant==='laser'?'⚡ Laser Chess · Casual':ch.rated?'Rated game':'Casual game'}</span></div><div class="invite-alert-actions"><button class="primary" data-invite-accept="${ch.id}" type="button">${ico('check',16)} Accept</button><button class="subdued-btn" data-invite-decline="${ch.id}" type="button">Decline</button></div></article>`;
   invitationRoot.innerHTML=`<aside class="invite-stack ${invitationCenterOpen?'invite-center-open':''}" role="region" aria-label="Chess game invitations">${invitationCenterOpen?`<div class="invite-center-header"><strong>${ico('bell',18)} Game invitations <span>${incoming.length}</span></strong><button type="button" class="invite-close" data-invite-toggle="true" aria-label="Close notifications">${ico('close',17)}</button></div>`:''}${visible.length?visible.map(card).join(''):(invitationCenterOpen?`<div class="invite-empty">${ico('check',24)}<strong>All caught up</strong><small>No pending game invitations.</small></div>`:'')}${!invitationCenterOpen&&incoming.length>visible.length?`<button class="invite-more" type="button" data-invite-toggle="true">View all ${incoming.length} invitations ${ico('arrow',14)}</button>`:''}</aside>`;
 }
 invitationRoot.addEventListener('click',async event=>{
@@ -185,7 +185,7 @@ invitationRoot.addEventListener('click',async event=>{
   // Close the notification drawer when taking an action, so it never covers the game.
   invitationCenterOpen=false;
   button.disabled=true;
-  try{await action(data.inviteAccept?'accept':'decline',{challenge:id});}
+  try{const invite=incomingInvitations().find(ch=>ch.id===id);if(invite?.custom){if(data.inviteAccept){openCustomRoom(id);await customRequest('accept',{id});}else await customRequest('decline',{id});}else await action(data.inviteAccept?'accept':'decline',{challenge:id});}
   finally{button.disabled=false;refreshInvitationNotifications();}
 });
 
@@ -197,6 +197,8 @@ let laserChoice=false, laserSyncedGame=null, laserSeenEffect=null, pendingLaserF
 let botLaser=null, botLaserPly=0;
 const laserGame=()=>mode==='online'?current()?.variant==='laser':mode==='bot'&&botLaser!==null;
 const activeVariant=()=>laserGame()?'laser':mode==='online'?normalizeVariant(current()?.variant):localVariant;
+const fixedLegacyThemes={laser:{board:'dark_wood',pieces:'classic'},threecheck:{board:'blue',pieces:'classic'},hill:{board:'8_bit',pieces:'classic'}};
+function fixedLegacyTheme(){const id=page==='variants'?variantDetail:page==='game'||page==='review'?activeVariant():['play','online','local','bots'].includes(page)?chosenVariant:'standard';return fixedLegacyThemes[id];}
 const variantName=id=>variantById(id)?.name||'Standard chess';
 function selectGameVariant(id){chosenVariant=normalizeVariant(id);laserChoice=chosenVariant==='laser';showVariants=false;}
 const laserState=()=>mode==='online'?current()?.laser:botLaser;
@@ -288,7 +290,7 @@ function playLaserEffect(effect){
   Object.assign(layer.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
   const eyeY=a.y-9, target=effect.to, victim=effect.victim, victimColor=effect.victimColor;
   const lines=[a.x-9,a.x+9].map(x=>`<g class="laser-ray"><path d="M${x} ${eyeY}L${b.x} ${b.y}" stroke="#ff2e4d" stroke-width="12" opacity=".38"/><path d="M${x} ${eyeY}L${b.x} ${b.y}" stroke="#ff4a54" stroke-width="5"/><path d="M${x} ${eyeY}L${b.x} ${b.y}" stroke="#fff0c9" stroke-width="2.4"/></g>`).join('');
-  layer.innerHTML=`<svg viewBox="0 0 800 800" aria-hidden="true">${lines}<circle class="laser-impact" cx="${b.x}" cy="${b.y}" r="36" fill="none" stroke="#ffba62" stroke-width="5"/>${Array.from({length:12},(_,i)=>`<circle class="laser-ember" cx="${b.x}" cy="${b.y}" r="${i%3+2}" fill="${i%2?'#ff6b35':'#ffdc83'}" style="--dx:${Math.cos(i*Math.PI/6)*64}px;--dy:${Math.sin(i*Math.PI/6)*64}px"/>`).join('')}</svg>${['p','n','b','r','q'].includes(victim)&&['w','b'].includes(victimColor)?`<img class="laser-victim" src="${pieceSrc({type:victim,color:victimColor},prefs.pieces)}" alt="" style="left:${b.x/8}%;top:${b.y/8}%">`:''}`;
+  layer.innerHTML=`<svg viewBox="0 0 800 800" aria-hidden="true">${lines}<circle class="laser-impact" cx="${b.x}" cy="${b.y}" r="36" fill="none" stroke="#ffba62" stroke-width="5"/>${Array.from({length:12},(_,i)=>`<circle class="laser-ember" cx="${b.x}" cy="${b.y}" r="${i%3+2}" fill="${i%2?'#ff6b35':'#ffdc83'}" style="--dx:${Math.cos(i*Math.PI/6)*64}px;--dy:${Math.sin(i*Math.PI/6)*64}px"/>`).join('')}</svg>${['p','n','b','r','q'].includes(victim)&&['w','b'].includes(victimColor)?`<img class="laser-victim" src="${pieceSrc({type:victim,color:victimColor},fixedLegacyTheme()?.pieces||prefs.pieces)}" alt="" style="left:${b.x/8}%;top:${b.y/8}%">`:''}`;
   document.body.append(layer);
   board.closest('.board-shell')?.animate([{transform:'translate(0,0)'},{transform:'translate(5px,-3px)'},{transform:'translate(-5px,4px)'},{transform:'translate(3px,2px)'},{transform:'translate(-2px,-1px)'},{transform:'translate(0,0)'}],{duration:360});
   setTimeout(()=>layer.remove(),740);
@@ -401,7 +403,7 @@ async function copyRoomLink(kind){
   render();
 }
 function preserveRoomAfterLogin(){
-  if((page==='game'&&mode==='online'&&gameId)||(page==='waiting'&&activeChallengeId))
+  if((page==='game'&&mode==='online'&&gameId)||(page==='waiting'&&activeChallengeId)||(page==='variant-room'&&customRoomId))
     sessionStorage.setItem('rook-auth-return',location.pathname+location.hash);
 }
 function showAcceptedGame(){
@@ -516,6 +518,7 @@ async function action(a,d={}){
       authPassword='';
       const returnTo=sessionStorage.getItem('rook-auth-return');
       sessionStorage.removeItem('rook-auth-return');
+      if(returnTo&&/^\/#\/variant-room\/[a-f0-9]{24}$/.test(returnTo)){history.replaceState(null,'',returnTo);route();return;}
       if(returnTo&&/^\/(?:game|challenge)\/[a-f0-9]{24}$/.test(returnTo)){
         history.replaceState(null,'',returnTo);
         route();
@@ -623,6 +626,7 @@ function navigate(p){
   if(p==='settings'&&page!=='settings')appearanceDraft={board:prefs.board,pieces:prefs.pieces,background:prefs.background};
   if(p==='review'&&!analysis&&c.history().length)return analyze();
   if(p!=='review'&&analysis){analysis=null;reviewIndex=-1;}
+  if(p.startsWith('variant-')){promotionMoves=null;queuedPremove=null;clearTimeout(botTimer);}
   page=p;
   const url=p==='variant-room'&&customRoomId?'/#/variant-room/'+customRoomId:p==='game'&&mode==='online'&&gameId?`/game/${gameId}`:p==='waiting'&&activeChallengeId?`/challenge/${activeChallengeId}`:publicPath(p);
   if(location.pathname+location.hash!==url)history.pushState(null,'',url);
@@ -631,7 +635,7 @@ function navigate(p){
 }
 function route(){
   const target=roomRoute();
-  if(target.page==='variant-room'){customRoomId=target.id||null;customSelection=null;customPromotion=null;page='variant-room';render();return;}
+  if(target.page==='variant-room'){promotionMoves=null;queuedPremove=null;clearTimeout(botTimer);customRoomId=target.id||null;customSelection=null;customPromotion=null;page='variant-room';render();return;}
   if(target.page==='game'){
     if(gameId!==target.id||mode!=='online')openGame(target.id,{push:false});
     else if(page!=='game'){page='game';analysis=null;reviewIndex=-1;render();}
@@ -724,7 +728,7 @@ function materialDisplay(color,position,moves){
   if(!groups.length&&!advantage)return '';
   const label=groups.map(type=>counts[type]+' '+pieceLabels[type]+(counts[type]===1?'':'s')).join(', ');
   const description=(label?'Captured '+label:'No captures')+(advantage?'; material advantage +'+advantage:'');
-  return `<span class="material-display" role="img" aria-label="${esc(description)}" title="${esc(description)}">${groups.map(type=>`<span class="captured-group"><img src="${pieceSrc({color:opponent,type})}" alt="" draggable="false">${counts[type]>1?`<span class="captured-count">${counts[type]}</span>`:''}</span>`).join('')}${advantage?`<span class="material-advantage">+${advantage}</span>`:''}</span>`;
+  return `<span class="material-display" role="img" aria-label="${esc(description)}" title="${esc(description)}">${groups.map(type=>`<span class="captured-group"><img src="${pieceSrc({color:opponent,type},fixedLegacyTheme()?.pieces)}" alt="" draggable="false">${counts[type]>1?`<span class="captured-count">${counts[type]}</span>`:''}</span>`).join('')}${advantage?`<span class="material-advantage">+${advantage}</span>`:''}</span>`;
 }
 function player(side){
 const color=side==='white'?'w':'b',g=current(),isBot=mode==='bot'&&botSide===color;
@@ -740,8 +744,8 @@ function boardPieces(fen,startIndex=0){const b=new Chess(fen),arr=b.board().flat
 const initialFen=new Chess().fen();
 function miniBoard(fen=initialFen,cls=''){return `<div class="board miniature textured-board ${cls}" ${boardAttr()} aria-hidden="true">${boardPieces(fen)}</div>`;}
 function getBoardState(){if(!analysis)return c;try{return new Chess(reviewIndex<0?initialFen:analysis[reviewIndex].fen)}catch{return c}}
-function boardView(interactive=true,preview=false){const boardGame=interactive?getBoardState():new Chess();const reviewMode=page==='review';const lastMove=!preview&&!analysis?c.history({verbose:true}).at(-1):null;const canMove=interactive&&!result()&&!analysis&&page!=='review'&&(mode!=='online'||!!playerColor());const dest=canMove&&selected&&prefs.legalMoves&&!premoveAllowed()?c.moves({square:selected,verbose:true}).map(m=>m.to):[];const checks=boardGame.isCheck()?boardGame.board().flat().find(p=>p&&p.type==='k'&&p.color===boardGame.turn())?.square:null;
-const html=Array.from({length:64},(_,i)=>{const j=flip?63-i:i,fi=j%8,row=Math.floor(j/8),rank=8-row,sq='abcdefgh'[fi]+rank,p=boardGame.get(sq),dark=(fi+row)%2===1,coordColor=dark?'on-dark':'on-light';return `<button type="button" class="square ${dark?'dark':'light'} ${selected===sq?'selected':''} ${queuedPremove&&page==='game'&&(sq===queuedPremove.from||sq===queuedPremove.to)?'premove-square':''} ${prefs.lastMove&&lastMove&&(lastMove.from===sq||lastMove.to===sq)?'last':''} ${checks===sq?'check-square':''} ${laserTargeting&&laserReady()&&p&&p.color!==playerColor()&&p.type!=='k'?'laser-target':''} ${dest.includes(sq)&&p?'capture-dest':''}" data-square="${sq}" aria-label="${sq}${p?' '+p.color+p.type:''}" ${!canMove?'tabindex="-1"':''}>${prefs.showCoords&&i%8===0?`<span class="rank ${coordColor}">${rank}</span>`:''}${prefs.showCoords&&i>=56?`<span class="file ${coordColor}">${sq[0]}</span>`:''}${p?(interactive&&laserPawnAt(sq)?`<img class="piece laser-pawn ${p.color}" data-piece="${sq}" src="/pieces/laser-pawn.svg" alt="Transformed pawn" draggable="${canMove}">`:pieceHTML(p,{square:sq,draggable:canMove})):''}${dest.includes(sq)?'<span class="dot"></span>':''}</button>`;}).join('');return `<div class="board board-main textured-board ${boardGame.isCheck()?'board-check-alert':''}" ${boardAttr()} id="main-board">${html}<svg id="board-annotations" class="board-annotations" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg></div>`;}
+function boardView(interactive=true,preview=false){const fixed=fixedLegacyTheme();const boardGame=interactive?getBoardState():new Chess();const reviewMode=page==='review';const lastMove=!preview&&!analysis?c.history({verbose:true}).at(-1):null;const canMove=interactive&&!result()&&!analysis&&page!=='review'&&(mode!=='online'||!!playerColor());const dest=canMove&&selected&&prefs.legalMoves&&!premoveAllowed()?c.moves({square:selected,verbose:true}).map(m=>m.to):[];const checks=boardGame.isCheck()?boardGame.board().flat().find(p=>p&&p.type==='k'&&p.color===boardGame.turn())?.square:null;
+const html=Array.from({length:64},(_,i)=>{const j=flip?63-i:i,fi=j%8,row=Math.floor(j/8),rank=8-row,sq='abcdefgh'[fi]+rank,p=boardGame.get(sq),dark=(fi+row)%2===1,coordColor=dark?'on-dark':'on-light';return `<button type="button" class="square ${dark?'dark':'light'} ${selected===sq?'selected':''} ${queuedPremove&&page==='game'&&(sq===queuedPremove.from||sq===queuedPremove.to)?'premove-square':''} ${prefs.lastMove&&lastMove&&(lastMove.from===sq||lastMove.to===sq)?'last':''} ${checks===sq?'check-square':''} ${laserTargeting&&laserReady()&&p&&p.color!==playerColor()&&p.type!=='k'?'laser-target':''} ${dest.includes(sq)&&p?'capture-dest':''}" data-square="${sq}" aria-label="${sq}${p?' '+p.color+p.type:''}" ${!canMove?'tabindex="-1"':''}>${prefs.showCoords&&i%8===0?`<span class="rank ${coordColor}">${rank}</span>`:''}${prefs.showCoords&&i>=56?`<span class="file ${coordColor}">${sq[0]}</span>`:''}${p?(interactive&&laserPawnAt(sq)?`<img class="piece laser-pawn ${p.color}" data-piece="${sq}" src="/pieces/laser-pawn.svg" alt="Transformed pawn" draggable="${canMove}">`:pieceHTML(p,{square:sq,draggable:canMove,set:fixed?.pieces})):''}${dest.includes(sq)?'<span class="dot"></span>':''}</button>`;}).join('');return `<div class="board board-main textured-board ${boardGame.isCheck()?'board-check-alert':''}" ${boardAttr(fixed?.board)} id="main-board">${html}<svg id="board-annotations" class="board-annotations" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg></div>`;}
 async function clickSquare(s){
   if(puzzle&&page==='puzzles')return clickPuzzle(s);
   if(result()||analysis||busy||page==='review'||page!=='game')return;
@@ -993,7 +997,7 @@ function customBoard(position,index,room=null,preview=false){
   const seat=boardSeat(room||{variant},index,side);
   return '<div class="custom-pocket"><span>'+esc(room?.players[seat]||customSeatLabel(variant,seat))+' reserve</span><div>'+['p','n','b','r','q'].map(role=>{const count=b.pockets[side][role],on=chosen?.drop===role&&side===b.turn;return '<button type="button" class="custom-reserve'+(on?' selected':'')+'" data-custom-board="'+index+'" data-custom-drop="'+role+'" aria-label="Drop '+pieceLabels[role]+'" '+(!canMove||!count||side!==b.turn?'disabled':'')+'>'+customPiece({s:side,r:role},variant)+'<b>'+count+'</b></button>';}).join('')+'</div></div>';
  }):[];
- return '<section class="custom-board-block"><div class="custom-board-top"><strong>'+(variant==='bughouse'?'Board '+(index===0?'A':'B'):esc(variantName(variant)))+'</strong><span>'+(preview?'Starting position':esc(customSeatLabel(variant,turnSeat))+' to move')+'</span></div>'+(pockets[0]||'')+'<div class="custom-board '+(isFour?'custom-cross':'')+'" style="--custom-n:'+b.n+';--custom-light:'+light+';--custom-dark:'+dark+';--custom-accent:'+accent+'">'+cells+'</div>'+(pockets[1]||'')+'</section>';
+ return '<section class="custom-board-block"><div class="custom-board-top"><strong>'+(variant==='bughouse'?'Board '+(index===0?'A':'B'):esc(variantName(variant)))+'</strong><span>'+(preview?(variant==='960'?'Example starting position':'Starting position'):esc(customSeatLabel(variant,turnSeat))+' to move')+'</span></div>'+(pockets[0]||'')+'<div class="custom-board '+(isFour?'custom-cross':'')+'" style="--custom-n:'+b.n+';--custom-light:'+light+';--custom-dark:'+dark+';--custom-accent:'+accent+'">'+cells+'</div>'+(pockets[1]||'')+'</section>';
 }
 function customPreviewBoards(id){const p=customPreview(id);return '<div class="custom-preview"><div class="custom-fixed-label">'+ico('lock',15)+' Fixed variant board</div><div class="custom-boards '+(id==='bughouse'?'dual':'')+'">'+p.boards.map((_,i)=>customBoard(p,i,null,true)).join('')+'</div></div>';}
 function customLibraryLayout(){return '<div class="play-grid custom-library-layout"><div class="game-main">'+customPreviewBoards(variantDetail)+'</div>'+variantLibrary()+'</div>';}
@@ -1004,13 +1008,13 @@ function customRoomLinks(){
 function customSetupView(){
  const v=variantById(customChoice),count=seatCount(customChoice),me=getMe(),friends=[...new Set(me?.friends||[])].filter(n=>n!==me.name);
  const options=[['local','Local chess'],['bots','Play bots'],['friend','Play friends']];
- return '<div class="play-grid custom-library-layout"><div class="game-main">'+customPreviewBoards(customChoice)+'</div><section class="playpanel custom-setup"><div class="panel-name">'+variantIcon(v)+' '+esc(v.name)+'</div><div class="panel-inset"><button class="quiet" data-page="variants">'+ico('back',16)+' Variants</button><p class="muted">'+esc(v.rules)+'</p>'+(customChoice==='fourplayer'?'<p class="minor-hint">Teams mode: Red + Yellow versus Blue + Green. Free-for-all is not included.</p>':'')+'<div class="custom-mode-tabs">'+options.map(([id,label])=>'<button class="'+(customMode===id?'selected':'')+'" data-custom-action="mode" data-custom-mode="'+id+'">'+label+'</button>').join('')+'</div><label>Time per player<select id="custom-minutes">'+[1,3,5,10,15,30,60].map(m=>'<option value="'+m+'" '+(m===customMinutes?'selected':'')+'>'+m+' min</option>').join('')+'</select></label><label>Increment<select id="custom-increment">'+[0,1,2,3,5,10,15,30].map(m=>'<option value="'+m+'" '+(m===customIncrement?'selected':'')+'>'+m+' seconds</option>').join('')+'</select></label>'+
+ return '<div class="play-grid custom-library-layout"><div class="game-main">'+customPreviewBoards(customChoice)+'</div><section class="playpanel custom-setup"><div class="panel-name">'+variantIcon(v)+' '+esc(v.name)+'</div><div class="panel-inset"><button class="quiet" data-page="variants">'+ico('back',16)+' Variants</button><p class="muted">'+esc(v.rules)+'</p>'+(customChoice==='960'?'<p class="minor-hint">To castle, select your king and then its rook.</p>':'')+(customChoice==='fourplayer'?'<p class="minor-hint">Teams mode: Red + Yellow versus Blue + Green. Free-for-all is not included.</p>':'')+'<div class="custom-mode-tabs">'+options.map(([id,label])=>'<button class="'+(customMode===id?'selected':'')+'" data-custom-action="mode" data-custom-mode="'+id+'">'+label+'</button>').join('')+'</div><label>Time per player<select id="custom-minutes">'+[1,3,5,10,15,30,60].map(m=>'<option value="'+m+'" '+(m===customMinutes?'selected':'')+'>'+m+' min</option>').join('')+'</select></label><label>Increment<select id="custom-increment">'+[0,1,2,3,5,10,15,30].map(m=>'<option value="'+m+'" '+(m===customIncrement?'selected':'')+'>'+m+' seconds</option>').join('')+'</select></label>'+
  (customMode==='friend'?(!me?go('login','Sign in to invite friends','primary full'):'<h3>Invite '+(count-1)+' friend'+(count===4?'s':'')+'</h3><div class="tournament-friend-list" data-scroll-region="variant-friends">'+friends.map(n=>'<label class="tournament-invite-row">'+userAvatar(n)+'<span><strong>'+esc(n)+'</strong><small>'+presenceText(n)+'</small></span><input type="checkbox" data-custom-invite="'+esc(n)+'" '+(customInvites.has(n)?'checked':customInvites.size>=count-1?'disabled':'')+'></label>').join('')+'</div><button class="primary full big-start" data-custom-action="start" '+(customBusy||customInvites.size!==count-1?'disabled':'')+'>Send invitations</button>'):'<button class="primary full big-start" data-custom-action="start">Start '+esc(v.name)+'</button>')+
  '<p class="minor-hint">Fixed board and pieces · Unrated · Variant rules are independent of standard chess.</p>'+customRoomLinks()+'</div></section></div>';
 }
 function customRoomView(){
  const room=getCustomRoom();
- if(!room)return '<section class="dash-panel"><h2>Variant match</h2><p class="muted">'+(customRoomId?'Sign in to the invited account to access this room, or refresh after signing in.':'Start a variant from the library.')+'</p>'+go('variants','Chess variants','primary')+customRoomLinks()+'</section>';
+ if(!room)return '<section class="dash-panel"><h2>Variant match</h2><p class="muted">'+(customRoomId?'Sign in to the invited account to access this room, or refresh after signing in.':'Start a variant from the library.')+'</p>'+(customRoomId&&!getMe()?go('login','Sign in','primary'):'')+go('variants','Chess variants','subdued-btn')+customRoomLinks()+'</section>';
  const v=variantById(room.variant),pos=room.position,me=getMe()?.name,seat=customRoomId?room.players.indexOf(me):room.botMode?0:-1;
  const lobby=room.status==='lobby',ended=room.status==='finished',cancelled=room.status==='cancelled';
  const players=room.players.map((n,i)=>'<div class="custom-player '+(room.status==='running'&&pos.boards.some((b,j)=>boardSeat(room,j,b.turn)===i)?'turn':'')+'"><span class="custom-seat-dot" style="--seat-color:'+customSeatBadge(room.variant,i)+'"></span><span><strong>'+esc(n)+'</strong><small>'+customSeatLabel(room.variant,i)+(room.variant==='fourplayer'||room.variant==='bughouse'?' · Team '+(roomTeam(room,i)+1):'')+'</small></span>'+(lobby?'<small>'+(room.accepted.includes(n)?'Accepted':'Invited')+'</small>':'<b data-custom-clock="'+i+'">'+timeText(variantRemaining(room,i))+'</b>')+'</div>').join('');
@@ -1058,7 +1062,7 @@ function executeCustomMove(index,move){
  catch(e){notice=e.message;}
  render();customCelebrateIfWon();
 }
-function customCelebrateIfWon(){const room=getCustomRoom();if(!room||room.status!=='finished'||room.position.result?.draw)return;const seat=customRoomId?room.players.indexOf(getMe()?.name):room.botMode?0:-1;if(seat>=0&&roomTeam(room,seat)===room.position.result.winner&&customCelebrated!==room){customCelebrated=room;celebrate();}}
+function customCelebrateIfWon(){const room=getCustomRoom();if(!room||room.status!=='finished'||room.position.result?.draw)return;const seat=customRoomId?room.players.indexOf(getMe()?.name):room.botMode?0:-1,key=room.id+':'+room.createdAt+':'+room.position.result.winner;if(seat>=0&&roomTeam(room,seat)===room.position.result.winner&&customCelebrated!==key){customCelebrated=key;celebrate();}}
 function updateCustomClocks(){const room=getCustomRoom();if(!room||room.status!=='running')return;if(!customRoomId&&tickVariantRoom(room)){customSelection=null;customPromotion=null;render();customCelebrateIfWon();return;}for(const el of app.querySelectorAll('[data-custom-clock]'))el.textContent=timeText(variantRemaining(room,Number(el.dataset.customClock)));}
 function runCustomBots(){
  const room=getCustomRoom();if(customRoomId||!room?.botMode||room.status!=='running'||customPromotion)return;
@@ -1240,7 +1244,7 @@ function learnView(){return `<div class="learn-hero"><div><div class="eyebrow">L
 function appSidebar(){const me=getMe();const nav=(id,name,icon)=>`<button class="nav-link ${(page===id||id==='play'&&['online','bots','local','variants','variant-setup','variant-room','tournaments','leaderboard','game','waiting','review'].includes(page))?'active':''}" data-page="${id}">${ico(icon,20)}<span>${name}</span></button>`;return `<aside class="sidebar"><div class="sidebar-head"><button class="brand" data-page="home"><span class="brand-icon">♜</span>Rookhouse<span class="brand-dot">.</span></button><button class="sidebar-collapse" data-do="toggleSidebar" aria-label="Collapse sidebar">${ico('menu',18)}</button></div><nav class="sidebar-links">${nav('play','Play','play')}${nav('puzzles','Puzzles','puzzle')}${nav('learn','Learn','learn')}<div class="nav-divider"></div>${nav('settings','Settings','settings')}</nav><div class="sidebar-foot">${me?`<button class="sidebar-profile" data-page="profile">${userAvatar(me.name)}<span><strong>${esc(me.name)}</strong><small>${me.rating} Elo</small></span>${ico('chevron',14)}</button>`:`<div class="guest-foot">${go('login','Sign in','primary full')}${go('register','Create account','subdued-btn full')}</div>`}<div class="footer-icons">${go('home',ico('home',18),'icon-btn')}${go('friends',ico('friend',18),'icon-btn')}${go('settings',ico('settings',18),'icon-btn')}${me?click('logout',ico('logout',18),'icon-btn'):''}</div></div></aside>`;}
 function header(){const me=getMe(),dashboardTitle=page==='home'?'Discover chess':pages[page];const breadcrumb=page==='play'?'PLAY CHESS':page==='game'?'YOUR GAME':page==='settings'?'PREFERENCES':page==='profile'?'YOUR CLUB PROFILE':page==='home'?'WELCOME HOME':'CHESS CLUB';return `<header class="page-header"><div><div class="eyebrow">${breadcrumb}</div><h1>${dashboardTitle}</h1></div><div class="header-actions">${me?`<button class="challenge-bell" type="button" data-do="toggleNotifications" aria-label="Game invitations" aria-expanded="false">${ico('bell',20)}<span class="invite-badge" hidden></span></button>`:''}${me?`<div class="header-rating">${ico('trophy',17)} <strong>${me.rating}</strong> Elo</div>`:''}<button class="header-person" data-page="${me?'profile':'login'}" aria-label="Profile">${userAvatar(me?.name||'Guest')}</button></div></header>`;}
 function toast(){return notice?`<div class="toast" role="status">${ico('sparkle',18)} <span>${esc(notice)}</span><button data-do="dismiss" aria-label="Dismiss notification">${ico('close',16)}</button></div>`:'';}
-function promotionChooser(){if(!promotionMoves)return '';return `<div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Choose promotion piece"><div class="promotion-dialog"><h2>Promote your pawn</h2><p>Select the piece you'd like to promote to.</p><div class="promotion-choices">${promotionMoves.map((m,i)=>`<button data-promote="${i}">${pieceHTML({type:m.promotion,color:c.turn()})}<small>${({q:'Queen',r:'Rook',b:'Bishop',n:'Knight'})[m.promotion]}</small></button>`).join('')}</div>${click('cancelPromotion','Cancel','subdued-btn')}</div></div>`;}
+function promotionChooser(){if(!promotionMoves)return '';return `<div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Choose promotion piece"><div class="promotion-dialog"><h2>Promote your pawn</h2><p>Select the piece you'd like to promote to.</p><div class="promotion-choices">${promotionMoves.map((m,i)=>`<button data-promote="${i}">${pieceHTML({type:m.promotion,color:c.turn()},{set:fixedLegacyTheme()?.pieces})}<small>${({q:'Queen',r:'Rook',b:'Bishop',n:'Knight'})[m.promotion]}</small></button>`).join('')}</div>${click('cancelPromotion','Cancel','subdued-btn')}</div></div>`;}
 // Keep independently scrolled menus at their previous offsets across a DOM refresh.
 // Each appearance tab has a persistent ID, so switching tabs and returning
 // restores the position for that specific gallery, not another tab's offset.
@@ -1302,7 +1306,7 @@ else if(page==='login'||page==='register')content=authView();
 const isAuth=page==='login'||page==='register';document.body.dataset.background=(page==='settings'&&settingsSection==='board')?appearanceDraft.background:prefs.background;document.documentElement.dataset.motion=prefs.animationStyle;document.documentElement.classList.toggle('no-motion',!prefs.animations||prefs.reduceFlash);document.documentElement.classList.toggle('sidebar-small',localStorage.getItem('rook-sidebar')==='small');
 app.innerHTML=`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content ${oldPage!==page?'enter':''}">${content}</div></main>${toast()}${promotionChooser()}<div id="celebration-root"></div>`;
 const newBubble=app.querySelector('[data-bot-message]');if(newBubble&&newBubble.dataset.botMessage!==oldBotMessage)newBubble.classList.add('bot-bubble-enter');
-renderedPage=page;lastRenderedFen=c.fen();restoreScroll(previousScroll);updateClocks();renderBoardMarkup();refreshInvitationNotifications();
+renderedPage=page;lastRenderedFen=c.fen();restoreScroll(previousScroll);if(page==='variant-room')updateCustomClocks();else updateClocks();renderBoardMarkup();refreshInvitationNotifications();
 if(pendingLaserFx?.length&&page==='game'){const effects=pendingLaserFx,room=gameId;pendingLaserFx=null;effects.forEach((effect,i)=>{if(i===0)playLaserEffect(effect);else setTimeout(()=>{if(gameId===room&&page==='game')playLaserEffect(effect);},i*760);});}
 if(page==='game'&&result()&&!gameEndUI.celebrationPlayed){gameEndUI.celebrationPlayed=true;if(resultPerspective().kind==='win')celebrate();}
 if(oldPage===page&&oldFen!==lastRenderedFen&&!analysis&&prefs.animations&&!prefs.reduceFlash&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){const m=c.history({verbose:true}).at(-1),el=m&&app.querySelector(`[data-piece="${m.to}"]`),from=m&&oldRects.get(m.from);if(el&&from){const to=el.getBoundingClientRect();el.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(1.04)`},{transform:'translate(0,0) scale(1)'}],{duration:prefs.animationStyle==='snappy'?170:prefs.animationStyle==='soft'?360:prefs.animationStyle==='elastic'?530:330,easing:prefs.animationStyle==='soft'?'cubic-bezier(.2,.6,.2,1)':'cubic-bezier(.16,1.35,.4,1)'});}}
@@ -1477,7 +1481,7 @@ setInterval(async()=>{
       if(game){roomLoading=false;lastRoomError='';}
     }
     sync();
-    if(before!==stateWithoutPresence(state)&&!document.activeElement?.matches('input:not([readonly]),select,textarea')){render();if(page==='variant-room')customCelebrateIfWon();}
+    if(before!==stateWithoutPresence(state)&&!document.activeElement?.matches('input:not([readonly]),select,textarea')){if(page==='variant-room'&&customRoomId&&getCustomRoom()?.status!=='running'){customSelection=null;customPromotion=null;}render();if(page==='variant-room')customCelebrateIfWon();}
     await tryQueuedPremove();
   }catch(error){
     if(page==='game'||page==='waiting'){
