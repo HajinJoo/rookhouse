@@ -1072,6 +1072,111 @@ function runCustomBots(){
  const room=getCustomRoom();if(customRoomId||!room?.botMode||room.status!=='running'||customPromotion)return;
  for(let i=0;i<room.position.boards.length;i++){const b=room.position.boards[i],seat=boardSeat(room,i,b.turn);if(seat===0)continue;const m=customBotMove(room.position,i);if(m){try{roomMove(room,i,m,seat);}catch(e){notice=e.message;}if(room.status!=='running')break;render();customCelebrateIfWon();return;}}
 }
+
+/* Read-only bot watches; sharing does not turn practice games into rated games. */
+function newWatchId(){return Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');}
+function watchKey(){
+ if(page==='game'&&mode==='bot')return 'standard:'+matchSerial;
+ if(page==='variant-room'&&!customRoomId&&customLocal?.botMode)return 'custom:'+customLocal.createdAt;
+ return null;
+}
+function watchShareControl(){
+ if(!getMe()||!watchKey())return '';
+ const disabled=watchDisabledKey===watchKey();
+ return `<div class="watch-share"><span>${ico('eye',16)} <span>${disabled?'Private practice':'Friends can spectate'}<small>${disabled?'Live sharing is off':watchStatus==='error'?'Reconnecting live sharing…':'Mutually added friends only'}</small></span></span><button class="quiet" data-watch-share>${disabled?'Share':'Stop sharing'}</button></div>`;
+}
+function toggleWatchShare(){
+ const key=watchKey();if(!key||!getMe())return;
+ watchDisabledKey=watchDisabledKey===key?null:key;watchStatus='';
+ render();void publishWatchTick();
+}
+function snapshotWatch(){
+ const key=watchKey();if(!key||watchDisabledKey===key||!getMe())return null;
+ if(key.startsWith('custom:')){
+  const room=customLocal,pos=room.position,r=pos.result;
+  return {key,variant:room.variant,position:{boards:pos.boards.map(({n,count,turn,cells,pockets,last})=>({n,count,turn,cells,pockets,last}))},clocks:room.clocks.map((_,i)=>variantRemaining(room,i)),started:true,result:r?r.draw?'draw':roomTeam(room,0)===r.winner?'win':'loss':null};
+ }
+ const r=result(),started=botLaser?botLaserPly>0:c.history().length>0,now=Date.now(),last=c.history({verbose:true}).at(-1);
+ const clocks=['w','b'].map(side=>Math.max(0,clock[side==='w'?'whiteMs':'blackMs']-(!r&&started&&c.turn()===side?Math.max(0,now-clock.updated):0)));
+ return {key,variant:activeVariant(),botId:activeBot.id,botSide,fen:c.fen(),last:last?{from:last.from,to:last.to}:null,laser:botLaser,clocks,started,result:r?r==='draw'?'draw':r===(botSide==='w'?'white':'black')?'loss':'win':null,captures:localCaptured,dialogue:botMessages.at(-1)?.text||''};
+}
+async function sendWatch(payload,auth=token,keepalive=false){
+ if(!auth)return;
+ const response=await fetch('/api/club',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'bot_watch_publish',token:auth,botWatch:payload}),keepalive});
+ if(!response.ok)throw Error('Live sharing unavailable');
+}
+async function publishWatchTick(){
+ if(watchBusy||!token)return;
+ const data=snapshotWatch(),key=data?.key,now=Date.now();watchBusy=true;
+ try{
+  if(watchSession&&(!data||watchSession.key!==key)){
+   const old=watchSession;
+   if(!old.finished||watchDisabledKey===old.key)await sendWatch({id:old.id,close:true});
+   watchSession=null;
+  }
+  if(!data)return;
+  if(!watchSession)watchSession={id:newWatchId(),key,signature:null,sentAt:0,finished:false};
+  const session=watchSession;if(session.finished)return;
+  const {key:unused,clocks,...rest}=data,signature=JSON.stringify(rest);
+  if(signature===session.signature&&now-session.sentAt<10000)return;
+  await sendWatch({id:session.id,...rest,clocks});
+  session.signature=signature;session.sentAt=now;session.finished=!!data.result;
+  const recovered=watchStatus==='error';watchStatus='live';if(recovered&&watchKey()===key)render();
+ }catch{if(watchStatus!=='error'){watchStatus='error';if(watchKey())render();}}
+ finally{watchBusy=false;}
+}
+function closeWatchOnLogout(){
+ const old=watchSession,auth=token;watchSession=null;watchDisabledKey=null;watchStatus='';
+ if(old)void sendWatch({id:old.id,close:true},auth,true).catch(()=>{});
+}
+function friendWatch(name){return (state?.botWatches||[]).find(w=>w.owner===name&&!w.result);}
+function watchMatch(){return (state?.botWatches||[]).find(w=>w.id===watchRoomId);}
+function watchList(){
+ const me=getMe(),matches=(state?.botWatches||[]).filter(w=>w.owner!==me?.name&&!w.result);
+ if(!matches.length)return '<div class="list-empty watch-empty">No friends are playing bots right now.</div>';
+ return matches.map(w=>`<div class="bot-watch-list-row">${w.custom?variantIcon(variantById(w.variant)):botAvatar(getBot(w.botId),'small')}<div><strong>${esc(w.owner)} <span>vs.</span> ${esc(w.botName)}</strong><small><i class="watch-live-dot"></i> Playing · ${esc(variantName(w.variant))}</small></div><button class="smallbtn" data-watch-room="${esc(w.id)}">${ico('eye',16)} Watch</button></div>`).join('');
+}
+function openWatch(id){
+ if(!isRoomId(id))return;
+ watchRoomId=id;watchFlip=watchMatch()?.botSide==='w';navigate('spectate');
+}
+function watchClockValue(w,i){
+ let value=w.clocks[i];if(w.result||!w.started)return value;
+ const active=w.custom?boardSeat(w,w.variant==='bughouse'?Math.floor(i/2):0,w.position.boards[w.variant==='bughouse'?Math.floor(i/2):0].turn)===i:(w.turn==='w'?0:1)===i;
+ return Math.max(0,value-(active?Math.max(0,Date.now()-w.updatedAt):0));
+}
+function updateWatchClocks(){
+ const w=watchMatch();if(!w)return;
+ for(const el of app.querySelectorAll('[data-watch-clock]')){const value=watchClockValue(w,Number(el.dataset.watchClock));el.textContent=timeText(value);el.classList.toggle('danger',value<30000);}
+}
+function watchPlayer(w,position,color){
+ const isBot=w.botSide===color,side=color==='w'?0:1,bot=getBot(w.botId),name=isBot?w.botName:w.owner;
+ return `<div class="player match-player-row ${isBot?'bot-player-row':''}"><div class="playeridentity">${isBot?botAvatar(bot,'small'):userAvatar(name)}<div class="match-player-copy"><div class="match-player-heading"><strong>${esc(name)}</strong><small>${isBot?w.botElo:rating(name)} Elo</small></div>${materialDisplay(color,position,w.captures||[])}${isBot&&w.dialogue?`<div class="bot-avatar-bubble" data-bot-message="${esc(w.dialogue)}"><span>${esc(w.dialogue)}</span></div>`:''}</div></div><div class="clock ${w.turn===color&&!w.result?'active':''}" data-watch-clock="${side}">${timeText(watchClockValue(w,side))}</div></div>`;
+}
+function watchBoard(w,position){
+ const fixed=fixedLegacyThemes[w.variant];
+ const check=position.isCheck()?position.board().flat().find(p=>p?.type==='k'&&p.color===position.turn())?.square:null;
+ const cells=Array.from({length:64},(_,i)=>{
+  const j=watchFlip?63-i:i,x=j%8,y=Math.floor(j/8),sq='abcdefgh'[x]+(8-y),p=position.get(sq),dark=(x+y)%2===1;
+  return `<div class="square ${dark?'dark':'light'} ${w.last&&(sq===w.last.from||sq===w.last.to)?'last':''} ${check===sq?'check-square':''}">${i%8===0?`<span class="rank ${dark?'on-dark':'on-light'}">${8-y}</span>`:''}${i>=56?`<span class="file ${dark?'on-dark':'on-light'}">${sq[0]}</span>`:''}${p?(w.laser?.some(l=>l.square===sq&&l.color===p.color)?'<img class="piece laser-pawn" draggable="false" src="/pieces/laser-pawn.svg" alt="Transformed pawn">':pieceHTML(p,{set:fixed?.pieces})):''}</div>`;
+ }).join('');
+ return `<div class="board-shell watch-board-shell"><div class="board board-main textured-board" ${boardAttr(fixed?.board)} aria-label="Read-only live chessboard">${cells}</div></div>`;
+}
+function watchView(){
+ if(!getMe())return gate('Watch a friend','Sign in to watch bot games shared by mutual friends.');
+ const w=watchMatch();
+ if(!w)return `<section class="dash-panel watch-unavailable"><h2>Match unavailable</h2><p class="muted">This friend stopped sharing, left the match, or the live session expired.</p>${go('friends','Back to friends','primary')}</section>`;
+ const status=w.result?w.result==='draw'?'Draw':w.result==='win'?w.owner+' won':w.botName+' won':'Live now';
+ const panel=`<section class="playpanel watch-panel"><div class="panel-name">${ico('eye',20)} Spectating</div><div class="panel-inset"><div class="watch-live-label">${w.result?'Finished':'<i class="watch-live-dot"></i> Live'}</div><h2>${esc(w.owner)} vs. ${esc(w.botName)}</h2><p class="muted">${esc(variantName(w.variant))} · Casual bot match</p><div class="watch-status">${esc(status)}</div><p class="minor-hint">Read-only view. Follow moves and clocks without interfering in the match.</p>${!w.custom?'<button class="subdued-btn full" data-watch-flip>Flip board</button>':''}${go('friends','Back to friends','primary full')}</div></section>`;
+ if(w.custom){
+  const room={variant:w.variant,players:w.clocks.map((_,i)=>i===0?w.owner:'Rook bot '+i)};
+  const players=room.players.map((name,i)=>`<div class="custom-player"><span class="custom-seat-dot" style="--seat-color:${customSeatBadge(w.variant,i)}"></span><span><strong>${esc(name)}</strong><small>${customSeatLabel(w.variant,i)}</small></span><b data-watch-clock="${i}">${timeText(watchClockValue(w,i))}</b></div>`).join('');
+  return `<div class="custom-match-layout ${w.variant==='bughouse'?'custom-match-dual':''}"><div class="custom-match-board"><div class="custom-fixed-label">${ico('eye',16)} Watching · Fixed variant board</div><div class="custom-boards ${w.variant==='bughouse'?'dual':''}">${w.position.boards.map((_,i)=>customBoard(w.position,i,room,true)).join('')}</div><div class="custom-player-list watch-custom-players">${players}</div></div>${panel}</div>`;
+ }
+ const position=new Chess(w.position);
+ return `<div class="play-grid watch-layout"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('eye',15)} LIVE SPECTATOR</div>${pill(w.result?'Finished':w.turn==='w'?'White to move':'Black to move')}</div>${watchPlayer(w,position,watchFlip?'w':'b')}${watchBoard(w,position)}${watchPlayer(w,position,watchFlip?'b':'w')}</div>${panel}</div>`;
+}
+
 function leaderboardView(){const players=[...(state?.players||[])].sort((a,b)=>b.rating-a.rating);return `<section class="dash-panel tournament-panel"><h2>Club leaderboard</h2><p class="muted">Standard chess Elo</p>${!getMe()?go('login','Sign in','primary'):players.map((p,i)=>`<div class="tournament-standing"><span>${i+1}</span>${userAvatar(p.name)}<strong>${esc(p.name)}</strong><b>${p.rating}</b></div>`).join('')}</section>`;}
 function tournamentView(){
  const me=getMe();if(!me)return gate('Friend tournaments','Sign in to invite friends and compete in private tournaments.');
