@@ -458,6 +458,27 @@ export const BOTS=[
     }
   },
   {
+    "id": "ziathegoat",
+    "name": "ZiaTheGoat",
+    "elo": -20,
+    "category": "Personalities",
+    "icon": "🍗",
+    "color": "#a74934",
+    "tag": "Opening first, chaos later",
+    "depth": 2,
+    "error": 1,
+    "style": "worst",
+    "delay": 690,
+    "lines": {
+      "intro": "Ready for my opening.",
+      "move": "Trust the process.",
+      "capture": "A surprising development.",
+      "lose": "That was part of the plan.",
+      "win": "Unexpected victory.",
+      "draw": "A draw is a win in spirit."
+    }
+  },
+  {
     "id": "mythic",
     "name": "Mythic",
     "elo": 3000,
@@ -583,14 +604,14 @@ export const BOTS=[
   }
 }
 ];
-export const canonicalBotId=id=>id==='ziathegoat'?'mythic':id;
-export const getBot=id=>BOTS.find(bot=>bot.id===canonicalBotId(id))||BOTS[0];
+export const getBot=id=>BOTS.find(bot=>bot.id===id)||BOTS[0];
 export function botLine(bot,event,move,advantage=0,random=Math.random){
   const ahead=event==='win'||((event==='move'||event==='capture')&&advantage>=180);
   if(ahead&&bot.id==='gxldennnn')return 'mate, mate, mate...';
   if(ahead&&bot.id==='sonneti-larper')return random()<.5?'Oh my gosh thats alien gambit':'My gabit my legacy';
   if(bot.id==='mf-bot'&&move?.piece==='r')return 'Sacrifice the ROOK';
   const line=bot.lines[event]||bot.lines.move;
+  if(bot.id==='ziathegoat')return 'HarrisLarpity '+line;
   if(bot.id==='mythic')return 'Brilliant! '+line;
   return line;
 }
