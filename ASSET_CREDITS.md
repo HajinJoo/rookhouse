@@ -1,5 +1,21 @@
-# Supplied visual assets
+# Rookhouse artwork credits
 
-Rookhouse 3.3 incorporates the board and piece image collections from the two user-uploaded files: `pieces.zip` and `boards.zip`. 40 piece themes (480 original PNG files) are copied unchanged under `public/pieces/<theme>/`. 37 board textures are rendered from the uploaded PNG images into size-optimized WebP at `public/boards/<theme>.webp`. Superseded SVG piece and board files from earlier releases were removed.
+## Original 2D chess artwork
 
-These assets were supplied by the user and may have third-party intellectual property protections; using them in a publicly hosted website may require permission from the rights holder. This package does not imply Chess.com affiliation or license.
+The 33 complete piece themes and 28 board textures in the user-supplied
+`rookhouse-originals (1).zip` replace the earlier 2D board and piece collections.
+
+- Piece themes: `public/pieces/rook_*/` (the supplied SVG where available, otherwise the supplied PNG).
+- Board textures: `public/boards/*.webp` (the supplied WebP files).
+- Supplied provenance and permission notes are preserved verbatim at
+  `public/asset-licenses/rookhouse-originals/`.
+
+The notes identify the art as created for Rookhouse. This records the supplied
+provenance, not an independent determination of copyright or trademark rights.
+
+## Other assets
+
+- The angled board mode uses separately credited CC0 artwork by Polyy.AI and
+  Screaming Brain Studios (see `src/angled-board.js`).
+- The laser-pawn special artwork, backgrounds, avatars and icons are separate
+  from this replacement. Their permissions have not been independently audited.

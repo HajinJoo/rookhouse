@@ -11,6 +11,7 @@ import { seatCount, boardSeat, roomTeam, newVariantRoom, startVariantRoom, remai
 import { angledSets, angledBoards, angledMarkup, isoCenter, isoSquareAt, isoDiamond, ISO_W, ISO_H } from './angled-board.js';
 import { renderMarkup } from './render-markup.js';
 import { playBoardCue, prepareBoardEffect, unlockBoardAudio } from './board-feedback.js';
+import { DEFAULT_PIECES, DEFAULT_BOARD, pieceSets, boardThemes, appearancePresets, pieceAsset, boardAsset, niceName, normalizePieces, normalizeBoard } from './appearance.js';
 import './style.css';
 
 /* ROOKHOUSE • Original interface, inspired by modern chess-club dashboards. */
@@ -18,64 +19,18 @@ const app = document.querySelector('#app');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const slug = value => String(value || '').trim().toLowerCase();
 const pieceLabels={k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'};
-const pieceSets=["3d_chesskid","3d_plastic","3d_staunton","3d_wood","8_bit","8qetl","alpha","bases","book","bubblegum","ca09k","cases","classic","club","condal","dash","ejgfv","game_room","glass","gothic","graffiti","icy_sea","light","lolz","luca","marble","maya","metal","modern","nature","neo_wood","neon","newspaper","ocean","sky","space","tigers","tournament","vintage","wood"];
-const boardThemes=["4fs27","6m5lc","8_bit","9rdwe","bases","bju81","blue","brown","bubblegum","burled_wood","checkers","dark_wood","dash","g715q","glass","graffiti","icy_sea","light","lolz","marble","metal","my2xa","neon","newspaper","ohdxn","orange","parchment","purple","red","sand","sky","stone","tan","tournament","translucent","walnut","z4m3d"];
-// Complete visual presets. Labels are available to assistive technologies, not shown on the tiles.
-const appearancePresets = [
-  ['green','8_bit','classic','standard'],
-  ['wood','burled_wood','wood','wood'],
-  ['blue','blue','classic','standard'],
-  ['pink','bubblegum','classic','standard'],
-  ['game-room','dark_wood','game_room','wood'],
-  ['traditional','8_bit','alpha','standard'],
-  ['light','light','modern','standard'],
-  ['dark-wood','dark_wood','3d_wood','wood'],
-  ['glass','glass','glass','standard'],
-  ['tournament','tournament','tournament','standard'],
-  ['staunton','walnut','3d_staunton','wood'],
-  ['newspaper','newspaper','newspaper','standard'],
-  ['tigers','parchment','tigers','standard'],
-  ['nature','stone','nature','standard'],
-  ['blue-sky','sky','sky','standard'],
-  ['cosmos','stone','space','midnight'],
-  ['ocean','blue','ocean','standard'],
-  ['metal','metal','metal','standard'],
-  ['dr-hikaru','marble','classic','standard'],
-  ['marble','marble','marble','standard'],
-  ['neon','neon','neon','midnight'],
-  ['graffiti','graffiti','graffiti','standard'],
-  ['bubblegum','bubblegum','bubblegum','standard'],
-  ['lolz','lolz','lolz','standard'],
-  ['8-bit','8_bit','8_bit','standard'],
-  ['bases','bases','bases','standard'],
-  ['icy-sea','icy_sea','icy_sea','midnight'],
-  ['walnut','walnut','classic','wood'],
-  ['blues','blue','alpha','midnight'],
-  ['dash','dash','dash','standard'],
-  ['checkers','checkers','classic','standard'],
-  ['chesskid','light','3d_chesskid','standard'],
-  ['vintage','parchment','vintage','wood'],
-  ['rose','bubblegum','modern','standard'],
-  ['stone','stone','3d_staunton','standard'],
-  ['modern','translucent','modern','studio']
-];
-const pieceSrc=(piece,set=prefs.pieces)=>`/pieces/${pieceSets.includes(set)?set:'classic'}/${piece.color}${piece.type}.png`;
-const boardSrc=(name=prefs.board)=>`/boards/${boardThemes.includes(name)?name:'8_bit'}.webp`;
+const pieceSrc=(piece,set=prefs.pieces)=>pieceAsset(piece,set);
+const boardSrc=(name=prefs.board)=>boardAsset(name);
 const boardAttr=(name=prefs.board)=>`style="--board-image:url('${boardSrc(name)}')"`;
-const niceName=id=>({'8_bit':'8-Bit','3d_chesskid':'3D ChessKid','3d_plastic':'3D Plastic','3d_staunton':'3D Staunton','3d_wood':'3D Wood','neo_wood':'Neo Wood','game_room':'Game Room','icy_sea':'Icy Sea','dark_wood':'Dark Wood','burled_wood':'Burled Wood'}[id]||id.replaceAll('_',' ').replace(/\b[a-z]/g,c=>c.toUpperCase()));
 const pieceHTML=(piece,options={})=>{const {square='',draggable=false,extraClass='',set}=options;return `<img class="piece ${piece.color} ${extraClass}" ${square?`data-piece=\"${square}\"`:''} src="${pieceSrc(piece,set||prefs.pieces)}" alt="${piece.color==='w'?'White':'Black'} ${pieceLabels[piece.type]}" ${draggable?'draggable=\"true\"':''}>`;};
 const variants=boardThemes;
 const colorNames=Object.fromEntries(boardThemes.map(id=>[id,niceName(id)]));
-const defaultPrefs = {minutes:10,increment:0,color:'random',rated:true,board:'8_bit',pieces:'classic',background:'standard',showCoords:true,lastMove:true,legalMoves:true,flipBoard:false,animations:true,animationStyle:'spring',sound:true,celebration:'confetti',reduceFlash:false,moveMode:'both',angled:false,angledSet:'deco',angledBoard:'wood-wood'};
+const defaultPrefs = {minutes:10,increment:0,color:'random',rated:true,board:DEFAULT_BOARD,pieces:DEFAULT_PIECES,background:'standard',showCoords:true,lastMove:true,legalMoves:true,flipBoard:false,animations:true,animationStyle:'spring',sound:true,celebration:'confetti',reduceFlash:false,moveMode:'both',angled:false,angledSet:'deco',angledBoard:'wood-wood'};
 function loadPrefs(){try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('rook-preferences')||'{}')}}catch{return {...defaultPrefs}}}
 let prefs = loadPrefs();
 if(localStorage.getItem('rook-theme'))prefs.board=localStorage.getItem('rook-theme');
-const oldBoards={forest:'8_bit',classic:'tan',charcoal:'stone',rose:'bubblegum',mint:'9rdwe',lavender:'purple',ice:'icy_sea'};
-const oldPieces={bold:'alpha',outline:'modern',flat:'modern',soft:'light',glow:'neon'};
-prefs.board=oldBoards[prefs.board]||prefs.board;
-prefs.pieces=oldPieces[prefs.pieces]||prefs.pieces;
-if(!boardThemes.includes(prefs.board))prefs.board='8_bit';
-if(!pieceSets.includes(prefs.pieces))prefs.pieces='classic';
+prefs.board=normalizeBoard(prefs.board);
+prefs.pieces=normalizePieces(prefs.pieces);
 if(localStorage.getItem('rook-motion')==='off')prefs.animations=false;
 const savePrefs = () => {localStorage.setItem('rook-preferences',JSON.stringify(prefs));localStorage.setItem('rook-theme',prefs.board);localStorage.setItem('rook-motion',prefs.animations?'on':'off');};
 let appearanceDraft={board:prefs.board,pieces:prefs.pieces,background:prefs.background};
@@ -200,7 +155,7 @@ let laserChoice=false, botLaserEffect=null, laserTargeting=false;
 let botLaser=null, botLaserPly=0;
 const laserGame=()=>mode==='online'?current()?.variant==='laser':mode==='bot'&&botLaser!==null;
 const activeVariant=()=>laserGame()?'laser':mode==='online'?normalizeVariant(current()?.variant):localVariant;
-const fixedLegacyThemes={laser:{board:'dark_wood',pieces:'classic'},threecheck:{board:'blue',pieces:'classic'},hill:{board:'8_bit',pieces:'classic'}};
+const fixedLegacyThemes={laser:{board:'rosewood',pieces:DEFAULT_PIECES},threecheck:{board:'sky',pieces:DEFAULT_PIECES},hill:{board:'nightfern',pieces:DEFAULT_PIECES}};
 function fixedLegacyTheme(){const id=page==='variants'?variantDetail:page==='game'||page==='review'?activeVariant():['play','online','local','bots'].includes(page)?chosenVariant:'standard';return fixedLegacyThemes[id];}
 const variantName=id=>variantById(id)?.name||'Standard chess';
 function selectGameVariant(id){chosenVariant=normalizeVariant(id);laserChoice=chosenVariant==='laser';showVariants=false;}
@@ -955,7 +910,7 @@ function friendChallengePanel(){
  const color=['white','random','black'].includes(prefs.color)?prefs.color:'random';
  const minutes=prefs.minutes,increment=prefs.increment;
  const speed=minutes*60+increment*40,kind=speed<180?'Bullet':speed<600?'Blitz':speed<3600?'Rapid':'Classical';
- const colorIcon=side=>side==='random'?'<span class="challenge-random-mark">?</span>':pieceHTML({color:side==='white'?'w':'b',type:'k'},{set:'classic'});
+ const colorIcon=side=>side==='random'?'<span class="challenge-random-mark">?</span>':pieceHTML({color:side==='white'?'w':'b',type:'k'},{set:DEFAULT_PIECES});
  return `${playBack('friend','Play vs')}<div class="panel-inset friend-challenge-pane">
  <div class="challenge-opponent">${userAvatar(name,true)}<strong>${esc(name)} <span>(${rating(name)})</span></strong><small>${presenceText(name)}</small></div>
  <div class="challenge-game-type"><label class="challenge-field-label">Game Type</label>${gameTypePicker()}</div>
@@ -988,14 +943,14 @@ function variantLibrary(){
 
 // Fixed-design custom games. The regular board and piece preference keys are deliberately unused.
 const customPalettes={
- '960':['#e5dfce','#8b8876','#d8b96e','classic'],
- crazyhouse:['#dce8da','#628377','#e4c878','classic'],
- atomic:['#ead8c9','#a16e63','#f3ae6c','classic'],
- horde:['#e5dcc3','#9b8966','#e8c57b','classic'],
- racing:['#d9e5eb','#66879d','#d2df91','classic'],
- antichess:['#e4dced','#8b759e','#f1c58b','classic'],
- fourplayer:['#dddcd5','#8d938f','#e6d27e','classic'],
- bughouse:['#dce4d1','#71906b','#f0d07e','classic']
+ '960':['#e5dfce','#8b8876','#d8b96e',DEFAULT_PIECES],
+ crazyhouse:['#dce8da','#628377','#e4c878',DEFAULT_PIECES],
+ atomic:['#ead8c9','#a16e63','#f3ae6c',DEFAULT_PIECES],
+ horde:['#e5dcc3','#9b8966','#e8c57b',DEFAULT_PIECES],
+ racing:['#d9e5eb','#66879d','#d2df91',DEFAULT_PIECES],
+ antichess:['#e4dced','#8b759e','#f1c58b',DEFAULT_PIECES],
+ fourplayer:['#dddcd5','#8d938f','#e6d27e',DEFAULT_PIECES],
+ bughouse:['#dce4d1','#71906b','#f0d07e',DEFAULT_PIECES]
 };
 const customSeatColor=['#e36c68','#79a9e4','#e7c568','#83bd86'];
 function customSeatLabel(variant,seat){return variant==='fourplayer'?['Red','Blue','Yellow','Green'][seat]:variant==='bughouse'?['A · White','A · Black','B · White','B · Black'][seat]:seat===0?'White':'Black';}

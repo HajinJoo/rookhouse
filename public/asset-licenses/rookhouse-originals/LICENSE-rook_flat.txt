@@ -1,0 +1,3 @@
+rook_flat piece set and slate/terracotta/nightfern/plum/sandink boards
+Original artwork created for Rookhouse (generated programmatically; not derived from any third-party piece or board set).
+You may use, modify and relicense these however you like for the Rookhouse project.

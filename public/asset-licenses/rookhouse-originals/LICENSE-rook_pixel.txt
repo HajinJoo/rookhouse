@@ -1,0 +1,1 @@
+rook_pixel: original 8-bit artwork for Rookhouse (PNG only, 40x40 grid scaled 8x).

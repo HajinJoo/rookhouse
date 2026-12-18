@@ -1,14 +1,14 @@
-# Rookhouse 3.3 — Updated Piece and Board PNG Assets
+# Rookhouse — Original Piece and Board Artwork
 
 A chess-club web app for Vercel, redesigned with an original, compact dark interface inspired by modern chess dashboards. Screens include Home, Play, Bots, Local Chess, Puzzles, Learn, Friends, Game History, Profile, Settings, Sign In, Sign Up, and Game Review.
 
-## What's new in 3.3
+## Original chess artwork
 
-- Replaced all previously supplied piece SVGs with **40** complete PNG piece sets from `pieces.zip`. No old piece SVG assets remain.
-- Replaced old SVG board overlays with **37** real PNG board designs from `boards.zip`; optimized to WebP for faster page loads.
+- The supplied Rookhouse Originals pack replaces the previous 2D piece collection with **33** complete styles (SVG or PNG).
+- **28** original board textures from the same pack are supplied in WebP.
 - Settings → Board & Pieces → Boards or Pieces now displays the real supplied images, not simulated styles. Board and piece selections apply to gameplay, previews, puzzles, promotion, review, and mini boards.
 - Existing stored preferences are migrated when possible; original online chess backend and Supabase database schema were not changed.
-- See `ASSET_CREDITS.md` about rights to publicly deploy third-party artwork.
+- See `ASSET_CREDITS.md` and `public/asset-licenses/rookhouse-originals/` for supplied artwork provenance.
 
 ## What's new in 3.0
 
@@ -16,7 +16,7 @@ A chess-club web app for Vercel, redesigned with an original, compact dark inter
 - **Spring animations:** overshooting page entrances, pressable buttons, smooth chess piece slides (including online moves), dialog bounce, settings-panel transitions, and optional celebration effects.
 - **Club homepage:** featured header, quick time controls, mini-board cards, recent games, rating snapshot, and friends.
 - **Profile:** overview, Elo, results, game list, stats and friends (all from actual club data).
-- **Settings:** 37 board textures, 40 piece sets, backgrounds, four presets, coordinates, last move, legal-move highlights, custom motion feel, move sounds and toggles. Preferences are saved on this device.
+- **Settings:** 28 board textures, 33 piece sets, backgrounds, coordinated presets, coordinates, last move, legal-move highlights, custom motion feel, move sounds and toggles. Preferences are saved on this device.
 - **Separate login and signup screens**, a mobile-friendly responsive layout, and a simple original mate-in-one tactical exercise.
 - **Challenge clock options:** backend accepts custom 1–60 minute time controls, with 0–30 seconds increment.
 - **No database migration.** Existing Supabase games, accounts, ratings and secrets remain compatible.
@@ -55,7 +55,7 @@ If your existing deployment already works, you **do not need to rerun schema.sql
 - Games update by polling about every 1.8 seconds, not WebSockets.
 - The Supabase backend stores all club state in one row; suitable for a small trusted test club, **not a scalable public chess website**. It needs rate limiting, session expiration, moderation and stronger production security before public launch.
 - The evaluation is heuristic and shallow, **not Stockfish or Chess.com's proprietary analysis**. Reviews and "Brilliant candidate" labels are approximate.
-- Board and piece graphics are from the user-uploaded asset packages; make sure you have rights to deploy those graphics publicly.
+- The current 2D piece and board assets are supplied as Rookhouse originals; other images are outside this replacement and may still require a rights review.
 - The daily tactic is a single built-in practice puzzle, not a live daily puzzle feed. The Learn page is a short fundamentals page.
 - Frontend route and interaction checks were run using a temporary mock chess data model in Chromium (not included in the project). All shipped JavaScript passed `node --check`. Full dependency installation, production Vercel build and end-to-end live online testing could not be performed in this environment.
 
