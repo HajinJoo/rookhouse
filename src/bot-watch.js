@@ -33,7 +33,7 @@ export function publishBotWatch(state,me,input,bots,now=Date.now()){
  const clockCount=custom&&['fourplayer','bughouse'].includes(variant)?4:2;
  requireValue(Array.isArray(input.clocks)&&input.clocks.length===clockCount,'Invalid clocks');
  const clocks=input.clocks.map(safeClock);
- const roster=custom?Array.from({length:clockCount},(_,seat)=>seat===0?me.name:(bots.find(b=>b.id===canonicalBotId(input.botId)s?.[seat])?.name||'Rook bot '+seat)):null;
+ const roster=custom?Array.from({length:clockCount},(_,seat)=>seat===0?me.name:(bots.find(b=>b.id===canonicalBotId(input.botIds?.[seat]))?.name||'Rook bot '+seat)):null;
  const result=input.result??null;
  requireValue(result===null||result==='win'||result==='loss'||result==='draw','Invalid result');
  let position,turn,botSide;
