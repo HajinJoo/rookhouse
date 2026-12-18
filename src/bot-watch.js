@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import { canonicalBotId } from './bots.js';
 import { customModes } from './custom-variants.js';
 export const WATCH_TTL=45000, WATCH_FINAL_TTL=180000;
 const square=s=>typeof s==='string'&&/^[a-h][1-8]$/.test(s);
@@ -27,12 +28,12 @@ export function publishBotWatch(state,me,input,bots,now=Date.now()){
  if(old?.id===input.id&&old.result)return; // idempotent retry of a completed snapshot
  const variant=input.variant,custom=customModes.includes(variant);
  requireValue(custom||['standard','laser','hill','threecheck'].includes(variant),'Invalid variant');
- const bot=bots.find(b=>b.id===input.botId);
+ const bot=bots.find(b=>b.id===canonicalBotId(input.botId));
  requireValue(custom||bot,'Unknown bot');
  const clockCount=custom&&['fourplayer','bughouse'].includes(variant)?4:2;
  requireValue(Array.isArray(input.clocks)&&input.clocks.length===clockCount,'Invalid clocks');
  const clocks=input.clocks.map(safeClock);
- const roster=custom?Array.from({length:clockCount},(_,seat)=>seat===0?me.name:(bots.find(b=>b.id===input.botIds?.[seat])?.name||'Rook bot '+seat)):null;
+ const roster=custom?Array.from({length:clockCount},(_,seat)=>seat===0?me.name:(bots.find(b=>b.id===canonicalBotId(input.botId)s?.[seat])?.name||'Rook bot '+seat)):null;
  const result=input.result??null;
  requireValue(result===null||result==='win'||result==='loss'||result==='draw','Invalid result');
  let position,turn,botSide;

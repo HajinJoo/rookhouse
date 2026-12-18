@@ -1,6 +1,6 @@
 // Original Rookhouse mode catalog. Rules links are for reference only.
 export const VARIANTS=[
-{id:'laser',name:'Laser Chess',color:'#9d654c',icon:'<path d="M4 20 11 5l2 9 7-3-8 10-1-6Z" fill="#ffc38a"/><circle cx="18" cy="6" r="2" fill="#f5e4b9"/>',summary:'Transform your first pawn and use its special ability.',rules:'Rookhouse casual variant. A transformed pawn may remove an opposing non-king piece instead of moving. It can still be captured normally.',ready:true},
+{id:'laser',name:'Laser Chess',color:'#9d654c',icon:'<path d="M4 20 11 5l2 9 7-3-8 10-1-6Z" fill="#ffc38a"/><circle cx="18" cy="6" r="2" fill="#f5e4b9"/>',summary:'Transform your first pawn and use its special ability.',rules:'Rookhouse casual variant. A transformed pawn can use its laser instead of moving. Kings are protected, and the laser pawn loves rooks too much to blast them. The pawn can still be captured normally.',ready:true},
 {id:'threecheck',name:'Three-Check',color:'#63774a',icon:'<path d="m3 6 3 3 5-6M3 13l3 3 5-6M13 17l3 3 5-6" fill="none" stroke="#d6e5a5" stroke-width="2.4"/>',summary:'Deliver three checks to win.',rules:'Standard moves and checkmate apply. Delivering a third check wins immediately. A double check counts as one check.',ready:true,source:'https://lichess.org/variant/threeCheck'},
 {id:'hill',name:'King of the Hill',color:'#8c754c',icon:'<path d="m2 21 10-13 10 13Z" fill="#c7b17b"/><path d="M12 2v9M8 5h8" stroke="#fff1cf" stroke-width="2.5"/>',summary:'Race your king to the four central squares.',rules:'Win by checkmate or by legally moving your king onto d4, e4, d5 or e5. You may not move into check.',ready:true,source:'https://lichess.org/variant/kingOfTheHill'},
 {id:'fourplayer',name:'4 Player Chess',color:'#586984',icon:'<path d="M2 8h6V2h8v6h6v8h-6v6H8v-6H2Z" fill="#aebfd5"/><path d="M9 2h6v6H9Z" fill="#d86e66"/><path d="M16 9h6v6h-6Z" fill="#6e9cce"/><path d="M9 16h6v6H9Z" fill="#e8c36d"/><path d="M2 9h6v6H2Z" fill="#8eb878"/>',summary:'Four armies share a cross-shaped board.',rules:'Four players take turns clockwise on a 14×14 cross-shaped board. In teams, opposite players cooperate and the first team to mate an enemy wins. Free-for-all uses capture and check bonuses, elimination and final points.',source:'https://support.chess.com/en/articles/8614233-4-player-chess-4pc'},
@@ -12,6 +12,12 @@ export const VARIANTS=[
 {id:'antichess',name:'Giveaway / Antichess',color:'#67638b',icon:'<path d="M3 10h18v12H3Zm-1-5h20v5H2Z" fill="#d1c9e8"/><path d="M12 5v17M12 5C4-5 1 8 12 5Zm0 0c8-10 11 3 0 0Z" fill="none" stroke="#62577e" stroke-width="2"/>',summary:'Lose all your pieces or get stalemated.',rules:'Captures are compulsory. The king is not royal, and check and castling do not apply. Win by losing all your pieces or having no legal move.',source:'https://lichess.org/variant/antichess'},
 {id:'bughouse',name:'Bughouse',color:'#657e53',icon:'<rect x="2" y="4" width="9" height="12" rx="1" fill="#d9e5b8"/><rect x="13" y="8" width="9" height="12" rx="1" fill="#b1c88b"/><path d="M4 7h5m-5 4h5m6 0h5m-5 4h5M10 20h-5m9-16h5" stroke="#516841" stroke-width="1.5"/>',summary:'Two teammates play on two linked boards.',rules:'Four players form two teams. Captures go to your partner’s reserve, and your partner may drop them on their board. A decisive result on either board ends the match.',source:'https://support.chess.com/en/articles/8615092-what-is-bughouse'}
 ];
+export function laserTargetError(piece,color){
+ if(!piece||piece.color===color)return 'Select an opposing piece.';
+ if(piece.type==='k')return 'Kings cannot be targeted with the laser.';
+ if(piece.type==='r')return 'The laser pawn loves rooks too much to blast them.';
+ return null;
+}
 export const variantById=id=>VARIANTS.find(v=>v.id===id);
 export const extraRule=id=>id==='threecheck'||id==='hill';
 export const normalizeVariant=id=>['laser','threecheck','hill'].includes(id)?id:'standard';
