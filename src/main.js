@@ -959,7 +959,7 @@ function friendChallengePanel(){
  ${chosenVariant!=='standard'?'<p class="minor-hint">Variant games are casual.</p>':''}
  <div class="challenge-color-line"><span>I play as</span><div class="challenge-color-options" role="group" aria-label="Play as">${['white','random','black'].map(side=>`<button type="button" class="challenge-color ${side} ${side===color?'selected':''}" data-challenge-color="${side}" aria-label="${side[0].toUpperCase()+side.slice(1)}" aria-pressed="${side===color}" title="${side[0].toUpperCase()+side.slice(1)}">${colorIcon(side)}</button>`).join('')}</div></div>
  <button class="primary full big-start challenge-send" data-do="challenge">Send Challenge</button>
- <button class="subdued-btn full challenge-link" data-do="challengeLink">${ico('link',18)} Challenge Link</button>
+ <button class="subdued-btn full challenge-link" data-do="challengeLink"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2"/></svg> Challenge Link</button>
  </div>`;
 }
 function newGamePanel(){const me=getMe(),selected=state?.players?.some(p=>p.name===slug(targetDraft)&&p.name!==me?.name);
@@ -1473,7 +1473,7 @@ if(d.minutes!==undefined){prefs.minutes=Number(d.minutes);prefs.increment=Number
 if(d.botId){selectedBotId=getBot(d.botId).id;return render();}
 if(d.botCategory){const category=d.botCategory;if(!BOT_CATEGORIES.includes(category))return;openBotCategories.has(category)?openBotCategories.delete(category):openBotCategories.add(category);return render();}
 if(d.gameTab){gameTab=d.gameTab;render();return;}
-if(d.playPane){playPane=d.playPane;gameTab='new';if(playPane==='hub')selectGameVariant('standard');if(playPane==='friend'||playPane==='hub'){targetDraft='';timeExpanded=false;advancedTimeExpanded=false;showVariants=false;}return render();}
+if(d.playPane){playPane=d.playPane;gameTab='new';if(playPane==='hub')selectGameVariant('standard');if(playPane==='friend'||playPane==='hub'||playPane==='options'){targetDraft='';timeExpanded=false;advancedTimeExpanded=false;showVariants=false;}return render();}
 if(d.pickFriend){targetDraft=d.pickFriend;playPane='friend-challenge';gameTab='new';timeExpanded=false;advancedTimeExpanded=false;showVariants=false;return render();}
 if(d.challengeColor){if(['white','random','black'].includes(d.challengeColor)){prefs.color=d.challengeColor;savePrefs();}return render();}
 if(d.gameVariant){if(customModes.includes(d.gameVariant)&&['bots','local'].includes(page)){customChoice=d.gameVariant;customMode=page==='bots'?'bots':'local';customInvites.clear();customMinutes=10;customIncrement=0;customRoomId=null;customSelection=null;customPromotion=null;return navigate('variant-setup');}selectGameVariant(d.gameVariant);return render();}
