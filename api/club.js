@@ -252,6 +252,11 @@ export default async function handler(req, res) {
       reply.players = Object.values(state.users).map(user => ({ name: user.name, rating: user.rating, online:isOnline(user,presenceNow) }));
       reply.tournaments=Object.values(state.tournaments).filter(t=>t.players.includes(me.name));
       reply.variantRooms=Object.values(state.variantRooms).filter(r=>r.players.includes(me.name));
+      // Keep invitation rooms private. Friends receive a read-only snapshot of
+      // running/finished matches, never membership or invitation controls.
+      reply.variantSpectators=Object.values(state.variantRooms)
+        .filter(r=>['running','finished'].includes(r.status)&&!r.players.includes(me.name)&&r.players.some(n=>me.friends?.includes(n)&&state.users[n]?.friends?.includes(me.name)))
+        .map(r=>({id:r.id,variant:r.variant,players:r.players,position:r.position,clocks:r.clocks,updated:r.updated,status:r.status,createdAt:r.createdAt}));
       reply.games = Object.values(state.games).filter(g=>!g.tournamentId||state.tournaments[g.tournamentId]?.players.includes(me.name));
       reply.challenges = Object.values(state.challenges).filter(invite => invite.from === me.name || invite.to === me.name);
       if (typeof challenge === 'string' && /^[a-f0-9]{24}$/.test(challenge)) {
