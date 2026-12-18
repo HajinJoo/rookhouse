@@ -1107,3 +1107,62 @@ html,body{max-width:100%;overflow-x:clip}
 
 .personality-avatar.mythic-portrait{background:#b5b5b5}
 .personality-avatar.mythic-portrait img{object-fit:contain}
+
+/* Board motion — pointer-origin selection, subtle move trails, and quick captures. */
+.board-main>.square,.custom-board>.custom-square{overflow:visible}
+.custom-board{position:relative}
+.board-main img,.custom-board img,.iso-board img{-webkit-user-drag:none;user-select:none}
+#main-board .square:has(.piece),.challenge-board-wrap .square:has(.piece),
+.custom-board button.custom-square:not(:disabled):has(.custom-piece),.iso-board .iso-piece-control{touch-action:none}
+.board.textured-board .square.selected,.square.selected{box-shadow:none;filter:none!important}
+.board.textured-board .square.selected::after,.square.selected::after,
+.custom-square.custom-selected::after,.iso-board .iso-square.iso-selected::after{
+  content:'';position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:rgba(0,0,0,.25);
+  animation:board-selection-fill 165ms cubic-bezier(.2,.8,.2,1) both;
+}
+.custom-square.custom-selected{outline:none;animation:none}
+.custom-square.custom-selected.custom-light:not(.custom-last):not(.custom-finish):not(.custom-check){background:var(--custom-light)!important}
+.custom-square.custom-selected.custom-dark:not(.custom-last):not(.custom-finish):not(.custom-check){background:var(--custom-dark)!important}
+.custom-square.custom-selected.custom-last{background:color-mix(in srgb,var(--custom-accent) 72%,var(--custom-dark))!important}
+.iso-board .iso-square.iso-selected:not(.iso-last):not(.iso-check):not(.iso-premove){background:transparent}
+.iso-board .iso-square.iso-selected.iso-last{background:#f8db5970}
+.iso-board .iso-square.iso-selected.iso-check{background:#ff514ea0}
+.iso-board .iso-square.iso-selected.iso-premove{background:#4ed1a077}
+@keyframes board-selection-fill{
+  from{clip-path:circle(0% at var(--selection-x,50%) var(--selection-y,50%))}
+  to{clip-path:circle(150% at var(--selection-x,50%) var(--selection-y,50%))}
+}
+.square .dot,.custom-target,.iso-dot{
+  animation:board-dot-in 150ms cubic-bezier(.22,.85,.28,1.12) both;
+}
+@keyframes board-dot-in{from{scale:.12;opacity:.3}to{scale:1;opacity:1}}
+.board-invalid-ripple{
+  position:absolute;inset:0;z-index:1;background:#ed3539a8;pointer-events:none;
+  animation:board-invalid-fill 310ms ease-out both;
+}
+@keyframes board-invalid-fill{
+  0%{clip-path:circle(0% at var(--selection-x,50%) var(--selection-y,50%));opacity:1}
+  45%{clip-path:circle(150% at var(--selection-x,50%) var(--selection-y,50%));opacity:1}
+  68%{clip-path:circle(150% at var(--selection-x,50%) var(--selection-y,50%));opacity:.9}
+  100%{clip-path:circle(150% at var(--selection-x,50%) var(--selection-y,50%));opacity:0}
+}
+.board-move-trail{
+  position:absolute;z-index:1;border-radius:999px;margin-top:-2px;
+  transform-origin:100% 50%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--trail-color,#fff6df));
+}
+.board-piece-visual{display:block;pointer-events:none;user-select:none;-webkit-user-drag:none;max-width:none;max-height:none}
+.board-capture-ghost{position:absolute;z-index:12;margin:0;transform-origin:50% 50%}
+.board-drag-ghost{position:fixed;z-index:10000;transform:translate(-50%,-50%);margin:0;touch-action:none}
+.board-drag-source{visibility:hidden!important}
+.is-piece-dragging,.is-piece-dragging *{cursor:grabbing!important}
+.is-piece-dragging .square.selected::after,.is-piece-dragging .custom-square.custom-selected::after,
+.is-piece-dragging .iso-square.iso-selected::after,.is-piece-dragging .dot,
+.is-piece-dragging .custom-target,.is-piece-dragging .iso-dot{visibility:hidden}
+@media(prefers-reduced-motion:reduce){
+  .board.textured-board .square.selected::after,.square.selected::after,
+  .custom-square.custom-selected::after,.iso-board .iso-square.iso-selected::after,
+  .square .dot,.custom-target,.iso-dot,.board-invalid-ripple{animation:none!important}
+}
+.board-drag-trail{position:fixed;z-index:9999;opacity:0;transition:opacity 65ms ease-out}

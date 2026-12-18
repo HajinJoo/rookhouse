@@ -25,7 +25,7 @@ function safeCustom(input,variant){
   const pockets=Array.from({length:count},(_,i)=>Object.fromEntries(safeRoles.slice(0,5).map(r=>{const value=b.pockets?.[i]?.[r]??0;requireValue(Number.isInteger(value)&&value>=0&&value<=128,'Invalid reserve');return [r,value];})));
   const idx=i=>Number.isInteger(i)&&i>=0&&i<n*n;
   const m=b.last;
-  const last=m&&idx(m.to)?{from:idx(m.from)?m.from:null,to:m.to,...safeMoveFlags(m),ply:safeCounter(m.ply),
+  const last=m&&idx(m.to)?{from:idx(m.from)?m.from:null,to:m.to,...safeMoveFlags(m),captureSquare:idx(m.captureSquare)?m.captureSquare:null,ply:safeCounter(m.ply),
    rook:idx(m.rook?.from)&&idx(m.rook?.to)?{from:m.rook.from,to:m.rook.to}:null}:null;
   return {id:variant,n,count,turn:b.turn,cells,pockets,last};
  })};
@@ -51,7 +51,7 @@ export function publishBotWatch(state,me,input,bots,now=Date.now()){
  else {requireValue(typeof input.fen==='string'&&input.fen.length<=120,'Invalid FEN');const c=new Chess(input.fen);position=c.fen();turn=c.turn();botSide=input.botSide;requireValue(['w','b'].includes(botSide),'Invalid bot side');}
  const captures=Array.isArray(input.captures)?input.captures.slice(0,128).filter(m=>['w','b'].includes(m?.color)&&safeRoles.slice(0,5).includes(m.captured)).map(m=>({color:m.color,captured:m.captured})):[];
  const m=input.last;
- const last=m&&square(m.from)&&square(m.to)?{from:m.from,to:m.to,...safeMoveFlags(m),
+ const last=m&&square(m.from)&&square(m.to)?{from:m.from,to:m.to,...safeMoveFlags(m),captureSquare:square(m.captureSquare)?m.captureSquare:null,
   rook:square(m.rook?.from)&&square(m.rook?.to)?{from:m.rook.from,to:m.rook.to}:null}:null;
  const laser=variant==='laser'?['w','b'].map(color=>({color,square:square(input.laser?.[color]?.first)&&input.laser[color].active?input.laser[color].first:null})):null;
  state.botWatches[me.name]={id:input.id,owner:me.name,variant,custom,botId:bot?.id??null,botName:custom?roster.slice(1).join(' · '):bot?.name??'Rook bots',players:roster,botElo:bot?.elo??null,botSide,position,turn,clocks,started:input.started===true,result,captures,last,ply:safeCounter(input.ply),laser,laserEffect:variant==='laser'?safeLaser(input.laserEffect):null,dialogue:safeText(input.dialogue,180),updatedAt:now};
