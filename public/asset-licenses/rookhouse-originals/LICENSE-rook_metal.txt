@@ -1,0 +1,1 @@
+rook_metal: original material-rendered artwork for Rookhouse (PNG only, with baked soft shadow, piece drawn at ~88% of canvas). Use freely in the project.

@@ -1,0 +1,1 @@
+rook_normal: original standard-style artwork for Rookhouse; use freely in the project.
