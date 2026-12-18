@@ -472,7 +472,7 @@ async function makeEndReport(run,key,moves,side){
   }
 }
 function prepareGameEnd(){
-  if(page!=='game'||!result())return;
+  if(page!=='game'||!result()||(mode==='online'&&!playerColor()))return;
   const key=gameEndKey();if(gameEndUI.key===key)return;
   const run=++gameEndRun,moves=c.history(),side=resultPerspective().side;
   gameEndUI={key,dismissed:false,expanded:false,progress:0,phase:'running',summary:null,celebrationPlayed:false};
@@ -481,7 +481,7 @@ function prepareGameEnd(){
   setTimeout(()=>void makeEndReport(run,key,moves,side),110);
 }
 function gameEndDialog(){
-  if(page!=='game'||!result()||gameEndUI.dismissed)return '';
+  if(page!=='game'||!result()||gameEndUI.dismissed||(mode==='online'&&!playerColor()))return '';
   const r=result(),p=resultPerspective(),g=current();
   const score=r==='draw'?'½ – ½':r==='white'?'1 – 0':'0 – 1';
   const delta=mode==='online'&&g?.rated&&typeof g.delta==='number'&&p.side?g.delta*(p.side==='w'?1:-1):null;
@@ -1073,6 +1073,7 @@ async function customRequest(actionName,input={}){
  finally{customBusy=false;render();customCelebrateIfWon();}
 }
 function handleCustomAction(d){
+ if(!['variant-setup','variant-room'].includes(page))return;
  const actionName=d.customAction,room=getCustomRoom();
  if(actionName==='mode'){customMode=d.customMode;customInvites.clear();return render();}
  if(actionName==='start'){if(customMode==='friend')return customRequest('create',{variant:customChoice,players:[...customInvites],minutes:customMinutes,increment:customIncrement});return customLocalStart();}
@@ -1128,7 +1129,7 @@ function snapshotWatch(){
  const key=watchKey();if(!key||watchDisabledKey===key||!getMe())return null;
  if(key.startsWith('custom:')){
   const room=customLocal,pos=room.position,r=pos.result;
-  return {key,variant:room.variant,position:{boards:pos.boards.map(({n,count,turn,cells,pockets,last})=>({n,count,turn,cells,pockets,last}))},clocks:room.clocks.map((_,i)=>variantRemaining(room,i)),started:true,result:r?r.draw?'draw':roomTeam(room,0)===r.winner?'win':'loss':null};
+  return {key,variant:room.variant,botIds:room.botIds,position:{boards:pos.boards.map(({n,count,turn,cells,pockets,last})=>({n,count,turn,cells,pockets,last}))},clocks:room.clocks.map((_,i)=>variantRemaining(room,i)),started:true,result:r?r.draw?'draw':roomTeam(room,0)===r.winner?'win':'loss':null};
  }
  const r=result(),started=botLaser?botLaserPly>0:c.history().length>0,now=Date.now(),last=c.history({verbose:true}).at(-1);
  const clocks=['w','b'].map(side=>Math.max(0,clock[side==='w'?'whiteMs':'blackMs']-((!r||localResult)&&started&&c.turn()===side?Math.max(0,now-clock.updated):0)));
@@ -1226,7 +1227,7 @@ function watchView(){
  if(w.custom){
   const room={variant:w.variant,players:online?w.players:(w.players||w.clocks.map((_,i)=>i===0?w.owner:'Rook bot '+i))};
   const players=room.players.map((name,i)=>`<div class="custom-player ${!w.result&&w.position.boards.some((b,j)=>boardSeat(room,j,b.turn)===i)?'turn':''}"><span class="custom-seat-dot" style="--seat-color:${customSeatBadge(w.variant,i)}"></span><span><strong>${esc(name)}</strong><small>${customSeatLabel(w.variant,i)}${['fourplayer','bughouse'].includes(w.variant)?' · Team '+(roomTeam(room,i)+1):''}</small></span><b data-watch-clock="${i}">${timeText(watchClockValue(w,i))}</b></div>`).join('');
-  return `<div class="custom-match-layout ${w.variant==='bughouse'?'custom-match-dual':''}"><div class="custom-match-board"><div class="custom-fixed-label">${ico('eye',16)} Watching · Fixed variant board</div><div class="custom-boards ${w.variant==='bughouse'?'dual':''}">${w.position.boards.map((_,i)=>customBoard(w.position,i,room,true)).join('')}</div><div class="custom-player-list watch-custom-players">${players}</div></div>${panel}${online?`<section class="dash-panel variant-watch-moves"><h3>Moves <small>${w.position.log.length}</small></h3><div class="custom-move-list" data-scroll-region="watch-variant-moves">${w.position.log.slice(-100).map((m,i)=>{const b=w.position.boards[m.board],square=j=>String.fromCharCode(97+j%b.n)+(b.n-Math.floor(j/b.n));return `<div><small>${w.position.log.length-Math.min(100,w.position.log.length)+i+1}. ${w.variant==='bughouse'?(m.board?'B · ':'A · '):''}${esc(customSeatLabel(w.variant,boardSeat(room,m.board,m.seat)))}</small><strong>${m.castle?'Castle':m.drop?esc(m.drop.toUpperCase()+'@'+square(m.to)):esc(square(m.from)+(m.capture?' × ':' – ')+square(m.to)+(m.promotion?'='+m.promotion.toUpperCase():''))}</strong></div>`;}).join('')||'<p class="muted">Waiting for the first move.</p>'}</div></section>`:''}</div>`;
+  return `<div class="custom-match-layout ${w.variant==='bughouse'?'custom-match-dual':''}"><div class="custom-match-board"><div class="custom-fixed-label">${ico('eye',16)} Watching · Fixed variant board</div><div class="custom-boards ${w.variant==='bughouse'?'dual':''}">${w.position.boards.map((_,i)=>customBoard(w.position,i,room,true)).join('')}</div><div class="custom-player-list watch-custom-players">${players}</div></div><div class="variant-watch-side">${panel}${online?`<section class="dash-panel variant-watch-moves"><h3>Moves <small>${w.position.log.length}</small></h3><div class="custom-move-list" data-scroll-region="watch-variant-moves">${w.position.log.slice(-100).map((m,i)=>{const b=w.position.boards[m.board],square=j=>String.fromCharCode(97+j%b.n)+(b.n-Math.floor(j/b.n));return `<div><small>${w.position.log.length-Math.min(100,w.position.log.length)+i+1}. ${w.variant==='bughouse'?(m.board?'B · ':'A · '):''}${esc(customSeatLabel(w.variant,boardSeat(room,m.board,m.seat)))}</small><strong>${m.castle?'Castle':m.drop?esc(m.drop.toUpperCase()+'@'+square(m.to)):esc(square(m.from)+(m.capture?' × ':' – ')+square(m.to)+(m.promotion?'='+m.promotion.toUpperCase():''))}</strong></div>`;}).join('')||'<p class="muted">Waiting for the first move.</p>'}</div></section>`:''}</div></div>`;
  }
  const position=new Chess(w.position);
  return `<div class="play-grid watch-layout"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('eye',15)} LIVE SPECTATOR</div>${pill(w.result?'Finished':w.turn==='w'?'White to move':'Black to move')}</div>${watchPlayer(w,position,watchFlip?'w':'b')}${watchBoard(w,position)}${watchPlayer(w,position,watchFlip?'b':'w')}</div>${panel}</div>`;
@@ -1633,7 +1634,7 @@ window.addEventListener('keydown',event=>{
   }
 });
 let draggedFrom=null;
-app.addEventListener('dragstart',event=>{if(prefs.moveMode==='click'||page!=='game'||result()||analysis)return event.preventDefault();const piece=event.target.closest('[data-piece]');if(!piece)return;const p=c.get(piece.dataset.piece),allowed=premoveAllowed()?playerColor():c.turn();if(p?.color!==allowed)return event.preventDefault();draggedFrom=piece.dataset.piece;selected=draggedFrom;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',draggedFrom);piece.classList.add('dragging');});
+app.addEventListener('dragstart',event=>{if(prefs.moveMode==='click'||page!=='game'||result()||analysis||(mode==='online'&&!playerColor()))return event.preventDefault();const piece=event.target.closest('[data-piece]');if(!piece)return;const p=c.get(piece.dataset.piece),allowed=premoveAllowed()?playerColor():c.turn();if(p?.color!==allowed)return event.preventDefault();draggedFrom=piece.dataset.piece;selected=draggedFrom;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',draggedFrom);piece.classList.add('dragging');});
 app.addEventListener('dragend',()=>{draggedFrom=null;app.querySelectorAll('.dragging').forEach(el=>el.classList.remove('dragging'));});
 app.addEventListener('dragover',event=>{if(draggedFrom&&event.target.closest('[data-square]'))event.preventDefault();});
 app.addEventListener('drop',event=>{const sq=event.target.closest('[data-square]');if(!sq||!draggedFrom)return;event.preventDefault();selected=draggedFrom;draggedFrom=null;clickSquare(sq.dataset.square);});
