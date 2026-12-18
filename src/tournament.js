@@ -1,9 +1,10 @@
 // Server-authoritative single-elimination tournaments; no separate database table.
-export const tournamentSizes=[2,4,8,16];
+export const tournamentSizes=[2,4,6,8,10,12];
+export const tournamentBracketSize=size=>2**Math.ceil(Math.log2(size));
 const need=(ok,message)=>{if(!ok)throw Error(message);};
 export function createTournament(state,host,input,makeId,now=Date.now()){
  const size=Number(input?.size),minutes=Number(input?.minutes),increment=Number(input?.increment);
- need(tournamentSizes.includes(size),'Choose 2, 4, 8 or 16 players.');
+ need(tournamentSizes.includes(size),'Choose an even number of players from 2 to 12.');
  need(Number.isInteger(minutes)&&minutes>=1&&minutes<=60&&Number.isInteger(increment)&&increment>=0&&increment<=30,'Invalid time control.');
  const friends=input?.friends;
  need(Array.isArray(friends)&&friends.length===size-1&&new Set(friends).size===friends.length,'Select exactly '+(size-1)+' different friends.');
@@ -18,7 +19,14 @@ function startMatch(state,t,pair,makeId,now,swap=false){
  pair.games.push(id);pair.game=id;
 }
 function addRound(state,t,players,makeId,now){
- const round=[];for(let i=0;i<players.length;i+=2){const pair={players:players.slice(i,i+2),games:[],game:null,winner:null};startMatch(state,t,pair,makeId,now);round.push(pair);}
+ const round=[];
+ for(let i=0;i<players.length;i+=2){
+  const entrants=players.slice(i,i+2).filter(Boolean);
+  const pair={players:entrants,games:[],game:null,winner:null};
+  if(entrants.length===1)pair.winner=entrants[0];
+  else startMatch(state,t,pair,makeId,now);
+  round.push(pair);
+ }
  t.rounds.push(round);
 }
 export function tournamentAction(state,me,action,input,makeId,now=Date.now()){
@@ -31,7 +39,19 @@ export function tournamentAction(state,me,action,input,makeId,now=Date.now()){
  else if(action==='tournament_start'){
   need(t.host===me.name&&t.status==='lobby'&&t.accepted.length===t.size,'Every invited player must accept before starting.');
   t.status='running';const players=[...t.players].sort((a,b)=>state.users[b].rating-state.users[a].rating);
-  const seeded=[];for(let i=0;i<players.length/2;i++)seeded.push(players[i],players[players.length-1-i]);
+  const bracketSize=tournamentBracketSize(players.length);
+  let seeded=[];
+  if(bracketSize===players.length){
+   for(let i=0;i<players.length/2;i++)seeded.push(players[i],players[players.length-1-i]);
+  }else{
+   // Spread the top seeds across the bracket and give them the empty slots.
+   let slots=[1,2];
+   while(slots.length<bracketSize){
+    const complement=slots.length*2+1;
+    slots=slots.flatMap(seed=>[seed,complement-seed]);
+   }
+   seeded=slots.map(seed=>players[seed-1]??null);
+  }
   addRound(state,t,seeded,makeId,now);
  }else need(false,'Unknown tournament action.');
  return t;
