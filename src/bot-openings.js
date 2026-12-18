@@ -31,7 +31,7 @@ const lines=[
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,0);
 const silly=new Set(['Bongcloud','Wayward Queen Attack']);
 export function openingProfile(bot){
- if(bot.id==='ziathegoat')return {tier:0,limit:6,rate:1,preferred:['Italian Game','Four Knights']};
+ if(bot.id==='mythic')return {tier:2,limit:16,rate:1,preferred:['Alien Gambit','Caro-Kann Defense']};
  if(bot.id==='sonneti-larper')return {tier:0,limit:6,rate:.85,preferred:['King’s Gambit','Wayward Queen Attack','Alien Gambit']};
  if(bot.id==='mf-bot')return {tier:0,limit:4,rate:.7,preferred:['Bongcloud','Italian Game']};
  const elo=bot.elo,tier=elo<800?0:elo<1500?1:2;
@@ -54,7 +54,8 @@ export function openingMove(bot,game,session,random=Math.random,variant='standar
  const preferred=candidates.filter(x=>p.preferred.includes(x.line.name));
  const continuation=candidates.filter(x=>x.line.name===session?.opening);
  const pool=continuation.length?continuation:preferred.length?preferred:candidates;
- const chosen=pool[Math.min(pool.length-1,Math.floor(random()*pool.length))];
+ const alien=bot.id==='mythic'&&candidates.find(x=>x.line.name==='Alien Gambit');
+ const chosen=alien||pool[Math.min(pool.length-1,Math.floor(random()*pool.length))];
  if(session)session.opening=chosen.line.name;
  return chosen.move;
 }

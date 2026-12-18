@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Chess } from 'chess.js';
 import { BOTS } from '../src/bots.js';
 import { publishBotWatch, visibleBotWatches, pruneBotWatches } from '../src/bot-watch.js';
-import { normalizeVariant, modeOutcome } from '../src/variants.js';
+import { normalizeVariant, modeOutcome, laserTargetError } from '../src/variants.js';
 import { tournamentAction, advanceTournaments } from '../src/tournament.js';
 import { variantRoomAction, tickVariantRoom } from '../src/variant-rooms.js';
 import { randomBytes, scryptSync } from 'node:crypto';
@@ -66,14 +66,12 @@ function laserAction(state,game,side,action,target,position){
   if(!own.active)fail('Activate your pawn first.');
   if(!squareOK(target))fail('Invalid target.');
   const victim=position.get(target);
-  if(!victim||victim.color===color||victim.type==='k')fail('Select an opposing non-king piece.');
+  const targetError=laserTargetError(victim,color);
+  if(targetError)fail(targetError);
   // Only commit the attack if it leaves the firing player's king safe.
   position.remove(target);
   if(position.isCheck())fail('Your king would still be in check.');
   const parts=position.fen().split(' ');
-  // A remotely removed rook cannot retain its corresponding castling right.
-  const rights={a1:'Q',h1:'K',a8:'q',h8:'k'};
-  if(victim.type==='r'&&rights[target])parts[2]=parts[2].replace(rights[target],'')||'-';
   parts[1]=color==='w'?'b':'w';parts[3]='-';parts[4]='0';
   if(color==='b')parts[5]=String(Number(parts[5])+1);
   const next=new Chess(parts.join(' '));

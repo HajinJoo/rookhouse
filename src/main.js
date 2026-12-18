@@ -4,7 +4,7 @@ import { challenges as puzzles, challengeCategories, challengeDifficulties } fro
 import { BOTS, BOT_CATEGORIES, getBot, botLine, chooseBotMove, createBotSession } from './bots.js';
 import { botArtwork } from './bot-art.js';
 import { openingProfile } from './bot-openings.js';
-import { VARIANTS, variantById, extraRule, normalizeVariant, modeOutcome, checkCount } from './variants.js';
+import { VARIANTS, variantById, extraRule, normalizeVariant, modeOutcome, checkCount, laserTargetError } from './variants.js';
 import { tournamentSizes, tournamentBracketSize, tournamentStandings } from './tournament.js';
 import { customModes, newCustomGame, legalMoves as customLegal, checked as customChecked, botMove as customBotMove, variantBotScore } from './custom-variants.js';
 import { seatCount, boardSeat, roomTeam, newVariantRoom, startVariantRoom, remaining as variantRemaining, roomMove, roomResign, tickVariantRoom } from './variant-rooms.js';
@@ -218,12 +218,12 @@ function trackBotLaserPawn(played){
 function botLaserPosition(position,from,target,color){
   const pawn=position.get(from),victim=position.get(target);
   if(!pawn||pawn.type!=='p'||pawn.color!==color||position.turn()!==color)throw Error('Your laser pawn is unavailable.');
-  if(!victim||victim.color===color||victim.type==='k')throw Error('Select an opposing non-king piece.');
+  const targetError=laserTargetError(victim,color);
+  if(targetError)throw Error(targetError);
   const next=new Chess(position.fen());
   next.remove(target);
   if(next.isCheck())throw Error('Your king would still be in check.');
-  const parts=next.fen().split(' '),rights={a1:'Q',h1:'K',a8:'q',h8:'k'};
-  if(victim.type==='r'&&rights[target])parts[2]=parts[2].replace(rights[target],'')||'-';
+  const parts=next.fen().split(' ');
   parts[1]=color==='w'?'b':'w';parts[3]='-';parts[4]='0';
   if(color==='b')parts[5]=String(Number(parts[5])+1);
   return new Chess(parts.join(' '));
@@ -272,7 +272,7 @@ async function activateLaser(){
 function laserControls(){
   if(!laserGame())return '';
   const own=laserOwn(),enabled=laserReady()&&!!own?.first;
-  return `<div class="laser-controls"><div><span class="laser-mode-tag">⚡ LASER CHESS · CASUAL</span><strong>${own?.active?'Laser pawn active':own?.first?'Your first pawn is ready':own?.seen?'First pawn captured or promoted':'Move a pawn to unlock the ability'}</strong><small>${own?.active?'Select your transformed pawn, then an opposing piece. Kings are protected.':'Hold Ctrl and press the comma (,) key on your turn to transform your first moved pawn.'}</small></div>${own?`<button type="button" class="laser-power-button" data-do="activateLaser" ${enabled?'':'disabled'}>${own.active?(laserTargeting?'Cancel aim':'⚡ Aim laser'):'⚡ Transform pawn'}</button>`:''}</div>`;
+  return `<div class="laser-controls"><div><span class="laser-mode-tag">⚡ LASER CHESS · CASUAL</span><strong>${own?.active?'Laser pawn active':own?.first?'Your first pawn is ready':own?.seen?'First pawn captured or promoted':'Move a pawn to unlock the ability'}</strong><small>${own?.active?'Select your transformed pawn, then an opposing piece. Kings and rooks are immune.':'Hold Ctrl and press the comma (,) key on your turn to transform your first moved pawn.'}</small></div>${own?`<button type="button" class="laser-power-button" data-do="activateLaser" ${enabled?'':'disabled'}>${own.active?(laserTargeting?'Cancel aim':'⚡ Aim laser'):'⚡ Transform pawn'}</button>`:''}</div>`;
 }
 function playLaserEffect(effect){
   if(!effect||page!=='game'||!laserGame())return;
@@ -606,7 +606,14 @@ const m=c.move(move);if(m.captured)localCaptured.push({color:m.color,captured:m.
 function addBotSpeech(event,move){
   if(mode!=='bot')return;
   const advantage=(event==='move'||event==='capture')?(botSide==='w'?1:-1)*evaluate(c):0;
-  botMessages.push({id:++botChatId,text:botLine(activeBot,event,move,advantage)});
+  if(activeBot.id==='mythic'&&move){
+    const tookRook=move.color===botSide&&move.captured==='r';
+    const offeredRook=move.color!==botSide&&move.piece==='r'&&
+      c.moves({verbose:true}).some(reply=>reply.to===move.to&&reply.captured==='r');
+    if(tookRook||offeredRook)event='rook';
+    else if(move.color===botSide&&botMessages.at(-1)?.event==='rook')return;
+  }
+  botMessages.push({id:++botChatId,event,text:botLine(activeBot,event,move,advantage)});
   botMessages=botMessages.slice(-3);
 }
 function variantRanked(position,depth,variant){
@@ -759,7 +766,7 @@ function miniBoard(fen=initialFen,cls=''){return `<div class="board miniature te
 function getBoardState(){if(!analysis)return c;try{return new Chess(reviewIndex<0?initialFen:analysis[reviewIndex].fen)}catch{return c}}
 function boardView(interactive=true,preview=false){const fixed=fixedLegacyTheme();const boardGame=interactive?getBoardState():new Chess();const reviewMode=page==='review';const lastMove=!preview&&!analysis?c.history({verbose:true}).at(-1):null;const canMove=interactive&&!result()&&!analysis&&page!=='review'&&(mode!=='online'||!!playerColor());const dest=canMove&&selected&&prefs.legalMoves&&!premoveAllowed()?c.moves({square:selected,verbose:true}).map(m=>m.to):[];const checks=boardGame.isCheck()?boardGame.board().flat().find(p=>p&&p.type==='k'&&p.color===boardGame.turn())?.square:null;
 if(prefs.angled&&!fixed&&(!interactive||!laserGame()))return angledMarkup(boardGame,{board:prefs.angledBoard,set:prefs.angledSet,flip,selected,dest,last:prefs.lastMove?lastMove:null,check:checks,queued:page==='game'?queuedPremove:null,coords:prefs.showCoords,interactive:canMove,animate:prefs.animations&&!prefs.reduceFlash,id:'main-board',annotations:true});
-const html=Array.from({length:64},(_,i)=>{const j=flip?63-i:i,fi=j%8,row=Math.floor(j/8),rank=8-row,sq='abcdefgh'[fi]+rank,p=boardGame.get(sq),dark=(fi+row)%2===1,coordColor=dark?'on-dark':'on-light';return `<button type="button" class="square ${dark?'dark':'light'} ${selected===sq?'selected':''} ${queuedPremove&&page==='game'&&(sq===queuedPremove.from||sq===queuedPremove.to)?'premove-square':''} ${prefs.lastMove&&lastMove&&(lastMove.from===sq||lastMove.to===sq)?'last':''} ${checks===sq?'check-square':''} ${laserTargeting&&laserReady()&&p&&p.color!==playerColor()&&p.type!=='k'?'laser-target':''} ${dest.includes(sq)&&p?'capture-dest':''}" data-square="${sq}" aria-label="${sq}${p?' '+p.color+p.type:''}" ${!canMove?'tabindex="-1"':''}>${prefs.showCoords&&i%8===0?`<span class="rank ${coordColor}">${rank}</span>`:''}${prefs.showCoords&&i>=56?`<span class="file ${coordColor}">${sq[0]}</span>`:''}${p?(interactive&&laserPawnAt(sq)?`<img class="piece laser-pawn ${p.color}" data-piece="${sq}" src="/pieces/laser-pawn.svg" alt="Transformed pawn" draggable="${canMove}">`:pieceHTML(p,{square:sq,draggable:canMove,set:fixed?.pieces})):''}${dest.includes(sq)?'<span class="dot"></span>':''}</button>`;}).join('');return `<div class="board board-main textured-board ${boardGame.isCheck()?'board-check-alert':''}" ${boardAttr(fixed?.board)} id="main-board">${html}<svg id="board-annotations" class="board-annotations" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg></div>`;}
+const html=Array.from({length:64},(_,i)=>{const j=flip?63-i:i,fi=j%8,row=Math.floor(j/8),rank=8-row,sq='abcdefgh'[fi]+rank,p=boardGame.get(sq),dark=(fi+row)%2===1,coordColor=dark?'on-dark':'on-light';return `<button type="button" class="square ${dark?'dark':'light'} ${selected===sq?'selected':''} ${queuedPremove&&page==='game'&&(sq===queuedPremove.from||sq===queuedPremove.to)?'premove-square':''} ${prefs.lastMove&&lastMove&&(lastMove.from===sq||lastMove.to===sq)?'last':''} ${checks===sq?'check-square':''} ${laserTargeting&&laserReady()&&!laserTargetError(p,playerColor())?'laser-target':''} ${dest.includes(sq)&&p?'capture-dest':''}" data-square="${sq}" aria-label="${sq}${p?' '+p.color+p.type:''}" ${!canMove?'tabindex="-1"':''}>${prefs.showCoords&&i%8===0?`<span class="rank ${coordColor}">${rank}</span>`:''}${prefs.showCoords&&i>=56?`<span class="file ${coordColor}">${sq[0]}</span>`:''}${p?(interactive&&laserPawnAt(sq)?`<img class="piece laser-pawn ${p.color}" data-piece="${sq}" src="/pieces/laser-pawn.svg" alt="Transformed pawn" draggable="${canMove}">`:pieceHTML(p,{square:sq,draggable:canMove,set:fixed?.pieces})):''}${dest.includes(sq)?'<span class="dot"></span>':''}</button>`;}).join('');return `<div class="board board-main textured-board ${boardGame.isCheck()?'board-check-alert':''}" ${boardAttr(fixed?.board)} id="main-board">${html}<svg id="board-annotations" class="board-annotations" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg></div>`;}
 async function clickSquare(s){
   if(puzzle&&page==='puzzles')return clickPuzzle(s);
   if(result()||analysis||busy||page==='review'||page!=='game')return;
@@ -769,7 +776,8 @@ async function clickSquare(s){
     const own=laserOwn();
     if(own?.active&&own.first===s){laserTargeting=selected!==s;selected=laserTargeting?s:null;render();return;}
     if(own?.active&&selected===own.first&&p&&p.color!==playerColor()){
-      if(p.type==='k'){notice='Kings cannot be targeted with the laser.';render();return;}
+      const targetError=laserTargetError(p,playerColor());
+      if(targetError){notice=targetError;render();return;}
       if(mode==='bot')return fireBotLaser(s);
       busy=true;laserTargeting=false;selected=null;
       try{await action('laser_fire',{game:gameId,target:s});}finally{busy=false;render();}
@@ -1097,15 +1105,51 @@ function executeCustomMove(index,move){
  const room=getCustomRoom();if(!customCanPlay(room,index))return;
  customSelection=null;customPromotion=null;
  if(customRoomId)return customRequest('move',{id:customRoomId,board:index,move});
- try{roomMove(room,index,move,boardSeat(room,index,room.position.boards[index].turn));feedback(move.capture?'capture':'move');}
- catch(e){notice=e.message;}
+ try{
+  const board=room.position.boards[index];
+  const seat=boardSeat(room,index,board.turn);
+  const movedRook=(move.drop||board.cells[move.from]?.r)==='r';
+  roomMove(room,index,move,seat);
+  const nextBoard=room.position.boards[index],nextSeat=boardSeat(room,index,nextBoard.turn);
+  if(room.status==='running'&&room.botSpeech&&movedRook&&roomTeam(room,seat)!==roomTeam(room,nextSeat)){
+   const bot=getBot(room.botIds?.[nextSeat]);
+   if(bot.id==='mythic'&&customLegal(nextBoard).some(reply=>reply.capture&&reply.to===move.to)){
+    room.botSpeech[nextSeat]=botLine(bot,'rook');
+    room.rookReactions??=new Set();
+    room.rookReactions.add(nextSeat);
+   }
+  }
+  feedback(move.capture?'capture':'move');
+ }catch(e){notice=e.message;}
  render();customCelebrateIfWon();
 }
 function customCelebrateIfWon(){const room=getCustomRoom();if(!room||room.status!=='finished'||room.position.result?.draw)return;const seat=customRoomId?room.players.indexOf(getMe()?.name):room.botMode?0:-1,key=room.id+':'+room.createdAt+':'+room.position.result.winner;if(seat>=0&&roomTeam(room,seat)===room.position.result.winner&&customCelebrated!==key){customCelebrated=key;celebrate();}}
 function updateCustomClocks(){const room=getCustomRoom();if(!room||room.status!=='running')return;if(!customRoomId&&tickVariantRoom(room)){customSelection=null;customPromotion=null;render();customCelebrateIfWon();return;}for(const el of app.querySelectorAll('[data-custom-clock]'))el.textContent=timeText(variantRemaining(room,Number(el.dataset.customClock)));}
 function runCustomBots(){
  const room=getCustomRoom();if(customRoomId||!room?.botMode||room.status!=='running')return;
- for(let offset=0;offset<room.position.boards.length;offset++){const i=((room.botBoardCursor||0)+offset)%room.position.boards.length,b=room.position.boards[i],seat=boardSeat(room,i,b.turn);if(seat===0||customPromotion?.board===i)continue;const bot=getBot(room.botIds?.[seat]||selectedBotId),session=room.botSessions?.[seat];if(Date.now()<(room.nextBotAt||0))return;const m=customBotMove(room.position,i,Math.random,bot,session);if(m){try{const role=m.drop||b.cells[m.from]?.r;roomMove(room,i,m,seat);if(room.botSpeech)room.botSpeech[seat]=botLine(bot,m.capture?'capture':'move',{piece:role},variantBotScore(room.position,i,room.variant==='bughouse'?seat%2:seat));feedback(m.capture?'capture':'move');}catch(e){notice=e.message;}room.botBoardCursor=(i+1)%room.position.boards.length;room.nextBotAt=Date.now()+bot.delay;render();customCelebrateIfWon();return;}}
+ for(let offset=0;offset<room.position.boards.length;offset++){
+  const i=((room.botBoardCursor||0)+offset)%room.position.boards.length;
+  const board=room.position.boards[i],seat=boardSeat(room,i,board.turn);
+  if(seat===0||customPromotion?.board===i)continue;
+  if(Date.now()<(room.nextBotAt||0))return;
+  const bot=getBot(room.botIds?.[seat]||selectedBotId),session=room.botSessions?.[seat];
+  const move=customBotMove(room.position,i,Math.random,bot,session);
+  if(!move)continue;
+  try{
+   const role=move.drop||board.cells[move.from]?.r;
+   const tookRook=move.capture&&board.cells[move.to]?.r==='r';
+   const event=bot.id==='mythic'&&tookRook?'rook':move.capture?'capture':'move';
+   roomMove(room,i,move,seat);
+   const keepRookReaction=room.rookReactions?.delete(seat);
+   if(room.botSpeech&&(!keepRookReaction||event==='rook')){
+    room.botSpeech[seat]=botLine(bot,event,{piece:role},variantBotScore(room.position,i,room.variant==='bughouse'?seat%2:seat));
+   }
+   feedback(move.capture?'capture':'move');
+  }catch(e){notice=e.message;}
+  room.botBoardCursor=(i+1)%room.position.boards.length;
+  room.nextBotAt=Date.now()+bot.delay;
+  render();customCelebrateIfWon();return;
+ }
 }
 
 /* Read-only bot watches; sharing does not turn practice games into rated games. */
@@ -1295,8 +1339,9 @@ function dashboard(){const me=getMe(),games=state?.games||[],mine=games.filter(g
 const puzzleFen=puzzles[0].fen;const trainingFen='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 return `<div class="dashboard"><div class="top-feature"><div class="feature-logo">${ico('trophy',38)}</div><div><span class="eyebrow">THE ROOKHOUSE CHESS CLUB</span><h2>Every move is a new opportunity.</h2><p>Play, learn, and climb the board — together.</p></div>${go('play',`Play now ${ico('arrow',17)}`,'primary')}</div><div class="dashhead"><div><h3>${me?`Welcome back, ${esc(me.name)}`:'Welcome to Rookhouse'}</h3><p>${me?'Your next great game is one move away.':'Your chess club, ready when you are.'}</p></div><div class="user-metrics">${ico('medal',20)} ${me?`${me.rating} Elo`:'Guest player'}</div></div><div class="launch-grid"><section class="quicklaunch"><div class="quick-title">${ico('bolt',19)} Play online</div><p>Choose your clock and challenge a friend.</p><div class="quick-clock">${[[3,0],[5,0],[10,0],[15,10]].map(([m,i])=>`<button class="time-chip ${prefs.minutes===m&&prefs.increment===i?'selected':''}" data-minutes="${m}" data-increment="${i}">${timeName(m,i)}</button>`).join('')}</div>${go('play',`Start playing ${ico('arrow',16)}`,'primary full')}${go('friends',`${ico('friends',16)} Play a friend`,'subdued-btn full')}${go('history',`${ico('history',16)} Your games`,'subdued-btn full')}</section>${boardCard(puzzleFen,'Daily tactic','puzzles','Solve puzzle',`${ico('puzzle',16)} MATE IN ONE`)}${boardCard(trainingFen,'Challenge a bot','bots','Play a bot',`${ico('robot',16)} BOT TRAINING`)}</div><div class="dashboard-bottom"><section class="dash-panel"><div class="section-header"><h3>${ico('history',17)} Recent matches</h3>${go('history','View all →','quiet')}</div>${gameList(mine,5)}</section><div class="sidebar-stack"><section class="dash-panel"><h3>${ico('chart',18)} Club snapshot</h3><div class="statline"><span>Online Elo</span><strong>${me?.rating??'—'}</strong></div><div class="statline"><span>Games played</span><strong>${mine.length}</strong></div><div class="statline"><span>Wins</span><strong>${wins}</strong></div><div class="statline"><span>Win rate</span><strong>${finished.length?Math.round(wins/finished.length*100)+'%':'—'}</strong></div></section><section class="dash-panel"><h3>${ico('friend',18)} Friends</h3><div class="avatarstack">${(me?.friends||[]).slice(0,5).map(f=>`<span title="${esc(f)}">${userAvatar(f)}</span>`).join('')||'<p>No friends added yet.</p>'}</div>${go('friends','Find players →','quiet')}</section></div></div></div>`;}
 function botAvatar(bot,size='medium'){
-  const photo=['mf-bot','ziathegoat','gxldennnn','sonneti-larper'].includes(bot.id);
-  return `<span class="personality-avatar ${size} ${photo?'photo':''}" data-render-key="avatar:${size}:${bot.id}" style="--bot-color:${bot.color}" aria-hidden="true">${photo?`<img src="/bots/${bot.id}.svg" alt="">`:botArtwork(bot.id)}</span>`;
+  const photo=bot.id==='mythic'?'/bots/mythic.png':
+    ['mf-bot','gxldennnn','sonneti-larper'].includes(bot.id)?`/bots/${bot.id}.svg`:null;
+  return `<span class="personality-avatar ${size} ${photo?'photo':''}" data-render-key="avatar:${size}:${bot.id}" style="--bot-color:${bot.color}" aria-hidden="true">${photo?`<img src="${photo}" alt="">`:botArtwork(bot.id)}</span>`;
 }
 function botPicker(){
   const selected=getBot(selectedBotId);

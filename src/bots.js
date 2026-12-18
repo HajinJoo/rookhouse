@@ -458,24 +458,25 @@ export const BOTS=[
     }
   },
   {
-    "id": "ziathegoat",
-    "name": "ZiaTheGoat",
-    "elo": -20,
+    "id": "mythic",
+    "name": "Mythic",
+    "elo": 3000,
     "category": "Personalities",
     "icon": "🍗",
     "color": "#a74934",
-    "tag": "Opening first, chaos later",
-    "depth": 2,
-    "error": 1,
-    "style": "worst",
+    "tag": "Alien Gambit specialist",
+    "depth": 3,
+    "error": 0,
+    "style": "best",
     "delay": 690,
     "lines": {
-      "intro": "Ready for my opening.",
-      "move": "Trust the process.",
-      "capture": "A surprising development.",
-      "lose": "That was part of the plan.",
-      "win": "Unexpected victory.",
-      "draw": "A draw is a win in spirit."
+      "intro": "Let's see if the Alien Gambit is on.",
+      "move": "I'm looking one move deeper.",
+      "capture": "I'll take that trade.",
+      "lose": "You found the move I missed.",
+      "win": "That was a spicy finish.",
+      "draw": "We'll call it even.",
+      "rook": "Oo ah ah he sac the queen ah ah he sac the queen"
     }
   },
   {
@@ -582,14 +583,15 @@ export const BOTS=[
   }
 }
 ];
-export const getBot=id=>BOTS.find(bot=>bot.id===id)||BOTS[0];
+export const canonicalBotId=id=>id==='ziathegoat'?'mythic':id;
+export const getBot=id=>BOTS.find(bot=>bot.id===canonicalBotId(id))||BOTS[0];
 export function botLine(bot,event,move,advantage=0,random=Math.random){
   const ahead=event==='win'||((event==='move'||event==='capture')&&advantage>=180);
   if(ahead&&bot.id==='gxldennnn')return 'mate, mate, mate...';
   if(ahead&&bot.id==='sonneti-larper')return random()<.5?'Oh my gosh thats alien gambit':'My gabit my legacy';
   if(bot.id==='mf-bot'&&move?.piece==='r')return 'Sacrifice the ROOK';
   const line=bot.lines[event]||bot.lines.move;
-  if(bot.id==='ziathegoat')return 'HarrisLarpity '+line;
+  if(bot.id==='mythic')return 'Brilliant! '+line;
   return line;
 }
 // Per-match targets, not shared across games. Two intentional tactical errors
