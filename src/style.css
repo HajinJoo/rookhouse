@@ -1092,3 +1092,9 @@ html,body{max-width:100%;overflow-x:clip}
     max-width:var(--angled-layout-fit);gap:var(--angled-gap);
   }
 }
+
+/* Variant spectating: separate read-only side panel and live discovery. */
+.variant-watch-section{display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #ffffff16;min-width:0}
+.variant-watch-section h3{margin:0;display:flex;align-items:center;gap:6px;font-size:14px}
+.variant-watch-row>div{min-width:0}.variant-watch-row small{flex-wrap:wrap}.variant-watch-row .mode-art{flex-shrink:0}
+.variant-watch-side{display:grid;gap:12px;min-width:0}.variant-watch-side .watch-panel{width:100%}.variant-watch-moves{padding:14px;min-width:0}.variant-watch-moves h3{margin:0 0 8px}.variant-watch-moves .custom-move-list{max-height:260px;overflow:auto}
