@@ -1104,3 +1104,6 @@ html,body{max-width:100%;overflow-x:clip}
   animation:selection-in .14s ease-out both
 }
 @keyframes selection-in{from{opacity:.55}to{opacity:1}}
+
+.personality-avatar.mythic-portrait{background:#b5b5b5}
+.personality-avatar.mythic-portrait img{object-fit:contain}
