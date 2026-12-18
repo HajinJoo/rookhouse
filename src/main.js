@@ -10,7 +10,8 @@ import { customModes, newCustomGame, legalMoves as customLegal, checked as custo
 import { seatCount, boardSeat, roomTeam, newVariantRoom, startVariantRoom, remaining as variantRemaining, roomMove, roomResign, tickVariantRoom } from './variant-rooms.js';
 import { angledSets, angledBoards, angledMarkup, isoCenter, isoSquareAt, isoDiamond, ISO_W, ISO_H } from './angled-board.js';
 import { renderMarkup } from './render-markup.js';
-import { playBoardCue, prepareBoardEffect, unlockBoardAudio } from './board-feedback.js';
+import { playBoardCue, prepareBoardEffect, unlockBoardAudio, rememberDragLanding } from './board-feedback.js';
+import { installPieceDrag, setSelectionOrigin, flashInvalidDrop } from './board-interaction.js';
 import { DEFAULT_PIECES, DEFAULT_BOARD, pieceSets, boardThemes, appearancePresets, pieceAsset, boardAsset, niceName, normalizePieces, normalizeBoard } from './appearance.js';
 import { findFriendMatches } from './friend-search.js';
 import './style.css';
@@ -23,7 +24,7 @@ const pieceLabels={k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'};
 const pieceSrc=(piece,set=prefs.pieces)=>pieceAsset(piece,set);
 const boardSrc=(name=prefs.board)=>boardAsset(name);
 const boardAttr=(name=prefs.board)=>`style="--board-image:url('${boardSrc(name)}')"`;
-const pieceHTML=(piece,options={})=>{const {square='',draggable=false,extraClass='',set}=options;return `<img class="piece ${piece.color} ${extraClass}" ${square?`data-piece=\"${square}\"`:''} src="${pieceSrc(piece,set||prefs.pieces)}" alt="${piece.color==='w'?'White':'Black'} ${pieceLabels[piece.type]}" ${draggable?'draggable=\"true\"':''}>`;};
+const pieceHTML=(piece,options={})=>{const {square='',extraClass='',set}=options;return `<img class="piece ${piece.color} ${extraClass}" ${square?`data-piece=\"${square}\"`:''} src="${pieceSrc(piece,set||prefs.pieces)}" alt="${piece.color==='w'?'White':'Black'} ${pieceLabels[piece.type]}" draggable="false">`;};
 const variants=boardThemes;
 const colorNames=Object.fromEntries(boardThemes.map(id=>[id,niceName(id)]));
 const defaultPrefs = {minutes:10,increment:0,color:'random',rated:true,board:DEFAULT_BOARD,pieces:DEFAULT_PIECES,background:'standard',showCoords:true,lastMove:true,legalMoves:true,flipBoard:false,animations:true,animationStyle:'spring',sound:true,celebration:'confetti',reduceFlash:false,moveMode:'both',angled:false,angledSet:'deco',angledBoard:'wood-wood'};
@@ -718,7 +719,7 @@ function miniBoard(fen=initialFen,cls=''){return `<div class="board miniature te
 function getBoardState(){if(!analysis)return c;try{return new Chess(reviewIndex<0?initialFen:analysis[reviewIndex].fen)}catch{return c}}
 function boardView(interactive=true,preview=false){const fixed=fixedLegacyTheme();const boardGame=interactive?getBoardState():new Chess();const reviewMode=page==='review';const lastMove=!preview&&!analysis?c.history({verbose:true}).at(-1):null;const canMove=interactive&&!result()&&!analysis&&page!=='review'&&(mode!=='online'||!!playerColor());const dest=canMove&&selected&&prefs.legalMoves&&!premoveAllowed()?c.moves({square:selected,verbose:true}).map(m=>m.to):[];const checks=boardGame.isCheck()?boardGame.board().flat().find(p=>p&&p.type==='k'&&p.color===boardGame.turn())?.square:null;
 if(prefs.angled&&!fixed&&(!interactive||!laserGame()))return angledMarkup(boardGame,{board:prefs.angledBoard,set:prefs.angledSet,flip,selected,dest,last:prefs.lastMove?lastMove:null,check:checks,queued:page==='game'?queuedPremove:null,coords:prefs.showCoords,interactive:canMove,animate:prefs.animations&&!prefs.reduceFlash,id:'main-board',annotations:true});
-const html=Array.from({length:64},(_,i)=>{const j=flip?63-i:i,fi=j%8,row=Math.floor(j/8),rank=8-row,sq='abcdefgh'[fi]+rank,p=boardGame.get(sq),dark=(fi+row)%2===1,coordColor=dark?'on-dark':'on-light';return `<button type="button" class="square ${dark?'dark':'light'} ${selected===sq?'selected':''} ${queuedPremove&&page==='game'&&(sq===queuedPremove.from||sq===queuedPremove.to)?'premove-square':''} ${prefs.lastMove&&lastMove&&(lastMove.from===sq||lastMove.to===sq)?'last':''} ${checks===sq?'check-square':''} ${laserTargeting&&laserReady()&&!laserTargetError(p,playerColor())?'laser-target':''} ${dest.includes(sq)&&p?'capture-dest':''}" data-square="${sq}" aria-label="${sq}${p?' '+p.color+p.type:''}" ${!canMove?'tabindex="-1"':''}>${prefs.showCoords&&i%8===0?`<span class="rank ${coordColor}">${rank}</span>`:''}${prefs.showCoords&&i>=56?`<span class="file ${coordColor}">${sq[0]}</span>`:''}${p?(interactive&&laserPawnAt(sq)?`<img class="piece laser-pawn ${p.color}" data-piece="${sq}" src="/pieces/laser-pawn.svg" alt="Transformed pawn" draggable="${canMove}">`:pieceHTML(p,{square:sq,draggable:canMove,set:fixed?.pieces})):''}${dest.includes(sq)?'<span class="dot"></span>':''}</button>`;}).join('');return `<div class="board board-main textured-board ${boardGame.isCheck()?'board-check-alert':''}" ${boardAttr(fixed?.board)} id="main-board">${html}<svg id="board-annotations" class="board-annotations" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg></div>`;}
+const html=Array.from({length:64},(_,i)=>{const j=flip?63-i:i,fi=j%8,row=Math.floor(j/8),rank=8-row,sq='abcdefgh'[fi]+rank,p=boardGame.get(sq),dark=(fi+row)%2===1,coordColor=dark?'on-dark':'on-light';return `<button type="button" class="square ${dark?'dark':'light'} ${selected===sq?'selected':''} ${queuedPremove&&page==='game'&&(sq===queuedPremove.from||sq===queuedPremove.to)?'premove-square':''} ${prefs.lastMove&&lastMove&&(lastMove.from===sq||lastMove.to===sq)?'last':''} ${checks===sq?'check-square':''} ${laserTargeting&&laserReady()&&!laserTargetError(p,playerColor())?'laser-target':''} ${dest.includes(sq)&&p?'capture-dest':''}" data-square="${sq}" aria-label="${sq}${p?' '+p.color+p.type:''}" ${!canMove?'tabindex="-1"':''}>${prefs.showCoords&&i%8===0?`<span class="rank ${coordColor}">${rank}</span>`:''}${prefs.showCoords&&i>=56?`<span class="file ${coordColor}">${sq[0]}</span>`:''}${p?(interactive&&laserPawnAt(sq)?`<img class="piece laser-pawn ${p.color}" data-piece="${sq}" src="/pieces/laser-pawn.svg" alt="Transformed pawn" draggable="false">`:pieceHTML(p,{square:sq,draggable:canMove,set:fixed?.pieces})):''}${dest.includes(sq)?'<span class="dot"></span>':''}</button>`;}).join('');return `<div class="board board-main textured-board ${boardGame.isCheck()?'board-check-alert':''}" ${boardAttr(fixed?.board)} id="main-board">${html}<svg id="board-annotations" class="board-annotations" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg></div>`;}
 async function clickSquare(s){
   if(puzzle&&page==='puzzles')return clickPuzzle(s);
   if(result()||analysis||busy||page==='review'||page!=='game')return;
@@ -965,7 +966,7 @@ function customCanPlay(room,index){
  const seat=boardSeat(room,index,room.position.boards[index].turn);
  return customRoomId?room.players[seat]===getMe()?.name:room.botMode?seat===0:true;
 }
-function customPiece(piece,variant){const fixedSet=customPalettes[variant][3],color=variant==='fourplayer'?'w':piece.s===0?'w':'b';return '<img draggable="false" class="custom-piece'+(variant==='fourplayer'?' seat-'+piece.s:'')+'" alt="" src="'+pieceSrc({color,type:piece.r},fixedSet)+'">';}
+function customPiece(piece,variant){const fixedSet=customPalettes[variant][3],color=variant==='fourplayer'?'w':piece.s===0?'w':'b';return '<img draggable="false" class="custom-piece '+color+(variant==='fourplayer'?' seat-'+piece.s:'')+'" alt="" src="'+pieceSrc({color,type:piece.r},fixedSet)+'">';}
 function customBoard(position,index,room=null,preview=false){
  const b=position.boards[index],variant=position.id,[light,dark,accent]=customPalettes[variant];
  const canMove=!preview&&customCanPlay(room,index),chosen=customSelection?.board===index&&canMove?customSelection:null;
@@ -1205,7 +1206,7 @@ function watchBoard(w,position){
  const check=position.isCheck()?position.board().flat().find(p=>p?.type==='k'&&p.color===position.turn())?.square:null;
  const cells=Array.from({length:64},(_,i)=>{
   const j=watchFlip?63-i:i,x=j%8,y=Math.floor(j/8),sq='abcdefgh'[x]+(8-y),p=position.get(sq),dark=(x+y)%2===1;
-  return `<div class="square ${dark?'dark':'light'} ${w.last&&(sq===w.last.from||sq===w.last.to)?'last':''} ${check===sq?'check-square':''}" data-watch-square="${sq}">${i%8===0?`<span class="rank ${dark?'on-dark':'on-light'}">${8-y}</span>`:''}${i>=56?`<span class="file ${dark?'on-dark':'on-light'}">${sq[0]}</span>`:''}${p?(w.laser?.some(l=>l.square===sq&&l.color===p.color)?`<img class="piece laser-pawn" data-piece="${sq}" draggable="false" src="/pieces/laser-pawn.svg" alt="Transformed pawn">`:pieceHTML(p,{square:sq,set:fixed?.pieces})):''}</div>`;
+  return `<div class="square ${dark?'dark':'light'} ${w.last&&(sq===w.last.from||sq===w.last.to)?'last':''} ${check===sq?'check-square':''}" data-watch-square="${sq}">${i%8===0?`<span class="rank ${dark?'on-dark':'on-light'}">${8-y}</span>`:''}${i>=56?`<span class="file ${dark?'on-dark':'on-light'}">${sq[0]}</span>`:''}${p?(w.laser?.some(l=>l.square===sq&&l.color===p.color)?`<img class="piece laser-pawn ${p.color}" data-piece="${sq}" draggable="false" src="/pieces/laser-pawn.svg" alt="Transformed pawn">`:pieceHTML(p,{square:sq,set:fixed?.pieces})):''}</div>`;
  }).join('');
  return `<div class="board-shell watch-board-shell"><div class="board board-main textured-board ${check?'board-check-alert':''}" id="watch-board" ${boardAttr(fixed?.board)} aria-label="Read-only live chessboard">${cells}</div></div>`;
 }
@@ -1462,7 +1463,7 @@ function moveDetails(move){
  if(!move)return null;
  const castle=move.flags.includes('k')||move.flags.includes('q');
  const rank=move.to[1],rook=castle?move.flags.includes('k')?{from:'h'+rank,to:'f'+rank}:{from:'a'+rank,to:'d'+rank}:null;
- return {from:move.from,to:move.to,capture:!!move.captured,check:/[+#]/.test(move.san),promotion:!!move.promotion,castle,rook};
+ return {from:move.from,to:move.to,capture:!!move.captured,captureSquare:move.captured?(move.flags.includes('e')?move.to[0]+move.from[1]:move.to):null,check:/[+#]/.test(move.san),promotion:!!move.promotion,castle,rook};
 }
 function lastFromSan(key,ply,san){
  const previous=boardPresentations.get(key);
@@ -1519,7 +1520,7 @@ function currentBoardPresentations(){
 }
 function boardEffects(){
  const duration={snappy:145,soft:245,elastic:255,spring:195}[prefs.animationStyle]||195;
- const animate=prefs.animations&&!prefs.reduceFlash&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const animate=motionEnabled();
  const current=currentBoardPresentations();
  const effects=current.map(view=>prepareBoardEffect(app,boardPresentations.get(view.key),view,
   {animate,sound:prefs.sound,duration})).filter(Boolean);
@@ -1550,7 +1551,7 @@ const effects=boardEffects();
 if(page!==renderedPage)document.querySelector('#laser-fx')?.remove();
 renderMarkup(app,`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content enter" data-render-key="page:${page}">${content}</div></main>${toast()}${promotionChooser()}<div id="celebration-root" data-render-key="celebration:${page}"></div>`);
 if(watchKey()&&((page==='game'&&result())||(page==='variant-room'&&customLocal?.position.result)))queueMicrotask(()=>void publishWatchTick());
-renderedPage=page;restoreScroll(previousScroll);
+renderedPage=page;restoreScroll(previousScroll);pieceDrag.reconcile();
 for(const effect of effects)effect(playLaserEffect);
 if(page==='spectate')updateWatchClocks();else if(page==='variant-room')updateCustomClocks();else updateClocks();
 renderBoardMarkup();refreshInvitationNotifications();
@@ -1561,12 +1562,12 @@ app.addEventListener('input',e=>{const {id,value}=e.target;if(id==='name')authNa
 app.addEventListener('change',e=>{const m=/^variant-bot-(\d+)$/.exec(e.target.id||'');if(m)variantBotSelections[Number(m[1])]=getBot(e.target.value).id;});
 app.addEventListener('change',e=>{const el=e.target;if(el.id==='custom-minutes'){customMinutes=Number(el.value);return;}if(el.id==='custom-increment'){customIncrement=Number(el.value);return;}if(el.dataset.customInvite){if(el.checked&&customInvites.size<seatCount(customChoice)-1)customInvites.add(el.dataset.customInvite);else customInvites.delete(el.dataset.customInvite);return render();}if(el.id==='play-friend-type'){friendMode=el.value;targetDraft='';return render();}if(el.id==='tournament-size'){tournamentSize=Number(el.value);tournamentFriends.clear();return render();}if(el.dataset.tournamentFriend){if(el.checked&&tournamentFriends.size<tournamentSize-1)tournamentFriends.add(el.dataset.tournamentFriend);else tournamentFriends.delete(el.dataset.tournamentFriend);return render();}if(el.id==='rated'){prefs.rated=el.checked;savePrefs();return;}if(el.dataset.pref){prefs[el.dataset.pref]=el.checked;savePrefs();render();return;}if(el.dataset.selectPref){prefs[el.dataset.selectPref]=el.value;savePrefs();render();return;}if(el.id==='color'){prefs.color=el.value;savePrefs();return;}if(el.id==='minutes'||el.id==='increment'){prefs.minutes=Math.max(1,Math.min(60,Number(document.querySelector('#minutes')?.value||prefs.minutes)));prefs.increment=Math.max(0,Math.min(30,Number(document.querySelector('#increment')?.value??prefs.increment)));savePrefs();render();return;}});
 app.addEventListener('submit',e=>{if(e.target.id!=='auth-form')return;e.preventDefault();action(page,{name:authName,password:authPassword});});
-app.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const d=b.dataset;if(d.watchRoom)return openWatch(d.watchRoom);if(d.watchFlip!==undefined){document.querySelector('#laser-fx')?.remove();watchFlip=!watchFlip;return render();}if(d.watchShare!==undefined)return toggleWatchShare();if(d.customAction)return handleCustomAction(d);if(d.customSquare!==undefined)return customSquare(Number(d.customBoard),Number(d.customSquare));if(d.customDrop)return customDrop(Number(d.customBoard),d.customDrop);if(d.customPromotion!==undefined)return chooseCustomPromotion(Number(d.customPromotion));if(d.customRoom)return openCustomRoom(d.customRoom);if(d.page){event.preventDefault();if(d.page==='play'){playPane='hub';gameTab='new';targetDraft='';timeExpanded=false;advancedTimeExpanded=false;selectGameVariant('standard');}if(d.page==='bots'||d.page==='local')selectGameVariant('standard');if(d.page==='tournaments')tournamentId=null;if(d.page==='login'||d.page==='register')preserveRoomAfterLogin();if(d.page==='review'&&!analysis&&c.history().length)return analyze();return navigate(d.page);}
+app.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const d=b.dataset;if(d.watchRoom)return openWatch(d.watchRoom);if(d.watchFlip!==undefined){document.querySelector('#laser-fx')?.remove();watchFlip=!watchFlip;return render();}if(d.watchShare!==undefined)return toggleWatchShare();if(d.customAction)return handleCustomAction(d);if(d.customSquare!==undefined){setSelectionOrigin(b,event);return customSquare(Number(d.customBoard),Number(d.customSquare));}if(d.customDrop)return customDrop(Number(d.customBoard),d.customDrop);if(d.customPromotion!==undefined)return chooseCustomPromotion(Number(d.customPromotion));if(d.customRoom)return openCustomRoom(d.customRoom);if(d.page){event.preventDefault();if(d.page==='play'){playPane='hub';gameTab='new';targetDraft='';timeExpanded=false;advancedTimeExpanded=false;selectGameVariant('standard');}if(d.page==='bots'||d.page==='local')selectGameVariant('standard');if(d.page==='tournaments')tournamentId=null;if(d.page==='login'||d.page==='register')preserveRoomAfterLogin();if(d.page==='review'&&!analysis&&c.history().length)return analyze();return navigate(d.page);}
 if(d.challengeMode){startChallenges(d.challengeMode);return render();}
 if(d.challengeCategory){challengeCategory=d.challengeCategory;startChallenges('practice');return render();}
 if(d.challengeDifficulty){challengeDifficulty=d.challengeDifficulty;startChallenges('practice');return render();}
 if(d.challengePuzzle!==undefined){selectChallengePuzzle(Number(d.challengePuzzle));return render();}
-if(d.square){if(annotationArrows.length||annotationSquares.size){resetBoardMarkup();renderBoardMarkup();}return clickSquare(d.square);}
+if(d.square){const board=b.closest('.iso-board');setSelectionOrigin(board?.querySelector(`.iso-square[data-square="${d.square}"]`)||b,event);if(annotationArrows.length||annotationSquares.size){resetBoardMarkup();renderBoardMarkup();}return clickSquare(d.square);}
 if(d.game)return openGame(d.game);
 if(d.challengeRoom)return openChallenge(d.challengeRoom);
 if(d.accept)return action('accept',{challenge:d.accept});
@@ -1697,6 +1698,7 @@ window.addEventListener('keyup',laserShortcut.up,true);
 window.addEventListener('blur',laserShortcut.reset);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)laserShortcut.reset();});
 window.addEventListener('keydown',event=>{
+  if(event.key==='Escape')pieceDrag.cancel();
   if(event.key==='Escape'&&laserTargeting){laserTargeting=false;selected=null;render();return;}
   if(event.key==='Escape'&&page==='game'&&result()&&!gameEndUI.dismissed){gameEndUI.dismissed=true;render();return;}
   if(event.key==='Escape'&&page==='game'&&selected&&prefs.angled){selected=null;render();return;}
@@ -1704,11 +1706,98 @@ window.addEventListener('keydown',event=>{
     resetBoardMarkup();renderBoardMarkup();
   }
 });
-let draggedFrom=null;
-app.addEventListener('dragstart',event=>{if(prefs.moveMode==='click'||page!=='game'||result()||analysis||(mode==='online'&&!playerColor()))return event.preventDefault();const piece=event.target.closest('[data-piece]');if(!piece)return;const p=c.get(piece.dataset.piece),allowed=premoveAllowed()?playerColor():c.turn();if(p?.color!==allowed)return event.preventDefault();draggedFrom=piece.dataset.piece;selected=draggedFrom;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',draggedFrom);piece.classList.add('dragging');});
-app.addEventListener('dragend',()=>{draggedFrom=null;app.querySelectorAll('.dragging').forEach(el=>el.classList.remove('dragging'));});
-app.addEventListener('dragover',event=>{if(draggedFrom&&event.target.closest('[data-square]'))event.preventDefault();});
-app.addEventListener('drop',event=>{const sq=event.target.closest('[data-square]');if(!sq||!draggedFrom)return;event.preventDefault();selected=draggedFrom;draggedFrom=null;clickSquare(sq.dataset.square);});
+function gameDragPiece(from){
+  if(page!=='game'||result()||analysis||busy||promotionMoves||(mode==='online'&&!playerColor()))return null;
+  if(laserGame()&&playerColor()!==c.turn())return null;
+  const allowed=premoveAllowed()?playerColor():c.turn();
+  if(mode!=='local'&&!premoveAllowed()&&playerColor()!==allowed)return null;
+  const piece=c.get(from);
+  return piece?.color===allowed?piece:null;
+}
+function pieceDragContext(event){
+  if(prefs.moveMode==='click'||event.target.closest('.board-result-screen,.modal-backdrop'))return null;
+  if(page==='game'){
+    const board=event.target.closest('#main-board');
+    const from=event.target.closest('[data-square]')?.dataset.square;
+    if(!board||!isBoardSquare(from))return null;
+    const pc=gameDragPiece(from),source=board.querySelector(`[data-piece="${from}"]`);
+    return pc&&source?{kind:'game',board,from,source,pc,session:gameId||matchSerial}:null;
+  }
+  if(page==='puzzles'&&puzzle&&!puzzleSolved&&!challengeEnded){
+    const board=event.target.closest('.challenge-board-wrap .board');
+    const from=event.target.closest('[data-square]')?.dataset.square;
+    const pc=isBoardSquare(from)?puzzle.get(from):null;
+    const source=board?.querySelector(`[data-piece="${from}"]`);
+    return pc?.color===puzzle.turn()&&source?{kind:'puzzle',board,from,source,pc,session:challengeSessionId}:null;
+  }
+  if(page==='variant-room'){
+    const square=event.target.closest('button[data-custom-square]'),board=square?.closest('[data-feedback-board]');
+    if(!board)return null;
+    const index=Number(board.dataset.feedbackBoard),from=Number(square.dataset.customSquare),room=getCustomRoom();
+    if(!customCanPlay(room,index)||customPromotion)return null;
+    const b=room.position.boards[index],pc=b.cells[from],source=square.querySelector('.custom-piece');
+    return pc?.s===b.turn&&source?{kind:'custom',board,from,index,source,pc,session:room.id,orientation:board.dataset.boardOrientation}:null;
+  }
+  return null;
+}
+function resolvePieceDrop(drag,event){
+  if(!drag.board.isConnected||!drag.source.isConnected)return null;
+  const {kind,board,from,pc,session}=drag;
+  let to,square;
+  if(kind==='game'){
+    if(page!=='game'||session!==(gameId||matchSerial))return null;
+    to=squareAtPointer(event,board);
+    square=to?board.querySelector(`.square[data-square="${to}"],.iso-square[data-square="${to}"]`):null;
+  }else{
+    square=document.elementFromPoint(event.clientX,event.clientY)?.closest(kind==='custom'?'[data-custom-square]':'[data-square]');
+    if(!square||!board.contains(square))return null;
+    to=kind==='custom'?Number(square.dataset.customSquare):square.dataset.square;
+  }
+  if(to==null||from===to)return null;
+  if(kind==='game'){
+    const origin=gameDragPiece(from);
+    if(!origin||origin.color!==pc.color||origin.type!==pc.type)return {square};
+    if(premoveAllowed()){
+      if(c.get(to)?.color===origin.color)return {square};
+      return {commit:()=>{queuedPremove={from,to,promotion:'q',gameId};selected=null;render();}};
+    }
+    const moves=c.moves({square:from,verbose:true}).filter(m=>m.to===to);
+    if(!moves.length)return {square};
+    return {commit:rect=>{
+      resetBoardMarkup();selected=null;laserTargeting=false;
+      if(moves.length>1){promotionMoves=moves;render();return;}
+      rememberDragLanding(board,from,to,rect);
+      void playChosenMove(moves[0]);
+    }};
+  }
+  if(kind==='puzzle'){
+    if(page!=='puzzles'||session!==challengeSessionId||puzzleSolved||challengeEnded||
+       puzzle.get(from)?.color!==puzzle.turn()||!puzzle.moves({square:from,verbose:true}).some(m=>m.to===to))return {square};
+    return {commit:rect=>{rememberDragLanding(board,from,to,rect);selected=from;clickPuzzle(to);}};
+  }
+  const room=getCustomRoom(),index=drag.index;
+  if(page!=='variant-room'||room?.id!==session||board.dataset.boardOrientation!==drag.orientation||!customCanPlay(room,index))return {square};
+  const b=room.position.boards[index],origin=b.cells[from];
+  if(origin?.s!==pc.s||origin?.r!==pc.r)return {square};
+  const moves=customLegal(b).filter(m=>m.from===from&&m.to===to);
+  if(!moves.length)return {square};
+  return {commit:rect=>{
+    customSelection=null;
+    if(moves.length>1&&moves.every(m=>m.promotion)){customPromotion={board:index,moves};render();return;}
+    const move=moves[0];
+    rememberDragLanding(board,from,move.castle?.kt??to,rect);
+    executeCustomMove(index,move);
+  }};
+}
+function motionEnabled(){return prefs.animations&&!prefs.reduceFlash&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
+const pieceDrag=installPieceDrag(app,{
+  context:pieceDragContext,resolve:resolvePieceDrop,animate:motionEnabled,
+  onInvalid(drag,square,event){
+    if(drag.kind==='custom'&&customSelection){customSelection=null;render();}
+    else if(drag.kind!=='custom'&&selected){selected=null;laserTargeting=false;render();}
+    if(square?.isConnected)flashInvalidDrop(square,event);
+  }
+});
 function celebrate(){if(!prefs.animations||prefs.reduceFlash)return;const root=app.querySelector('#celebration-root');if(!root)return;if(prefs.celebration==='none')return;if(prefs.celebration==='glow'){root.innerHTML='<div class="celebration-glow"></div>';setTimeout(()=>root?.replaceChildren(),1300);return;}const colors=['#86b963','#f8d96c','#c4e9f6','#ffffff','#ceabe7'];root.innerHTML=Array.from({length:32},(_,i)=>`<i class="confetti" style="--x:${(i*37)%100}vw;--dx:${(i%2?-1:1)*(30+i*3)}px;--delay:${(i%8)*48}ms;--color:${colors[i%colors.length]};--rot:${i*47}deg"></i>`).join('');setTimeout(()=>root?.replaceChildren(),1750);}
 route();
 setInterval(()=>{if(page==='spectate')updateWatchClocks();else if(page==='variant-room')updateCustomClocks();else updateClocks();updateChallengeTimer();},250);

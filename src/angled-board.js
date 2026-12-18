@@ -40,7 +40,7 @@ export function angledMarkup(position,{board='wood-wood',set='deco',flip=false,s
     if(pc&&Object.hasOwn(typeIndex,pc.type)){
       const index=typeIndex[pc.type]+(pc.color==='b'?6:0),size=typeSize[pc.type];
       const style=`${pos(p.x,p.y)};--sprite-size:${pct(size,ISO_W)};--sheet-y:${pct(index,11)};z-index:${active?90:3+row+col}`;
-      pieces.push(`<button type="button" class="iso-piece-control ${active?'iso-held':''} ${active&&animate?'iso-spinning':''}" style="${style}" data-square="${sq}" aria-label="${label}" ${interactive?'':'disabled'}><span class="iso-shadow"></span><span class="piece iso-sprite" data-piece="${sq}" draggable="${interactive}" aria-hidden="true"></span></button>`);
+      pieces.push(`<button type="button" class="iso-piece-control ${active?'iso-held':''} ${active&&animate?'iso-spinning':''}" style="${style}" data-square="${sq}" aria-label="${label}" ${interactive?'':'disabled'}><span class="iso-shadow"></span><span class="piece iso-sprite ${pc.color}" data-piece="${sq}" draggable="false" aria-hidden="true"></span></button>`);
     }
   }
   return `<div ${id?'id="'+id+'"':''} class="iso-board" data-iso-board="${board}" style="--iso-atlas:url('/angled/${set}.webp');--iso-ratio:${ISO_W}/${ISO_H};--iso-art-top:${pct(ISO_TOP,ISO_H)};--iso-art-height:${pct(560,ISO_H)};--iso-tile-height:${pct(64,ISO_H)}" role="group" aria-label="Angled chessboard"><img class="iso-art" src="/angled/${board}.webp" alt="" draggable="false">${tiles.join('')}${labels.join('')}${pieces.join('')}${annotations?`<svg id="board-annotations" class="board-annotations iso-annotations" viewBox="0 0 ${ISO_W} ${ISO_H}" preserveAspectRatio="none" aria-hidden="true"></svg>`:''}</div>`;
