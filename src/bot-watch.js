@@ -32,6 +32,7 @@ export function publishBotWatch(state,me,input,bots,now=Date.now()){
  const clockCount=custom&&['fourplayer','bughouse'].includes(variant)?4:2;
  requireValue(Array.isArray(input.clocks)&&input.clocks.length===clockCount,'Invalid clocks');
  const clocks=input.clocks.map(safeClock);
+ const roster=custom?Array.from({length:clockCount},(_,seat)=>seat===0?me.name:(bots.find(b=>b.id===input.botIds?.[seat])?.name||'Rook bot '+seat)):null;
  const result=input.result??null;
  requireValue(result===null||result==='win'||result==='loss'||result==='draw','Invalid result');
  let position,turn,botSide;
@@ -40,7 +41,7 @@ export function publishBotWatch(state,me,input,bots,now=Date.now()){
  const captures=Array.isArray(input.captures)?input.captures.slice(0,128).filter(m=>['w','b'].includes(m?.color)&&safeRoles.slice(0,5).includes(m.captured)).map(m=>({color:m.color,captured:m.captured})):[];
  const last=input.last&&square(input.last.from)&&square(input.last.to)?{from:input.last.from,to:input.last.to}:null;
  const laser=variant==='laser'?['w','b'].map(color=>({color,square:square(input.laser?.[color]?.first)&&input.laser[color].active?input.laser[color].first:null})):null;
- state.botWatches[me.name]={id:input.id,owner:me.name,variant,custom,botId:bot?.id??null,botName:bot?.name??'Rook bots',botElo:bot?.elo??null,botSide,position,turn,clocks,started:input.started===true,result,captures,last,laser,dialogue:safeText(input.dialogue,180),updatedAt:now};
+ state.botWatches[me.name]={id:input.id,owner:me.name,variant,custom,botId:bot?.id??null,botName:custom?roster.slice(1).join(' · '):bot?.name??'Rook bots',players:roster,botElo:bot?.elo??null,botSide,position,turn,clocks,started:input.started===true,result,captures,last,laser,dialogue:safeText(input.dialogue,180),updatedAt:now};
 }
 export function visibleBotWatches(state,me,now=Date.now()){
  return Object.values(state.botWatches||{}).filter(w=>{
