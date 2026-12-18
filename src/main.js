@@ -91,9 +91,10 @@ const invitationExpires=new Map();
 const invitationToastDurationMs=10000;
 const invitationExitDurationMs=320;
 let invitationTimer=null;
+let friendRequestBusy=false,friendRequestEpoch=0;
 const incomingInvitations=()=>{
   const username=getMe()?.name;
-  return username?[...(state?.challenges||[]).filter(ch=>ch.to===username),...(state?.variantRooms||[]).filter(r=>r.status==='lobby'&&!r.accepted.includes(username)).map(r=>({id:r.id,from:r.host,to:username,variant:r.variant,minutes:r.minutes,increment:r.increment,rated:false,createdAt:r.createdAt,custom:true}))].filter(ch=>/^[a-f0-9]{24}$/.test(ch.id)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)):[];
+  return username?[...(state?.friendRequests||[]).filter(r=>r.to===username).map(r=>({...r,friendRequest:true})),...(state?.challenges||[]).filter(ch=>ch.to===username),...(state?.variantRooms||[]).filter(r=>r.status==='lobby'&&!r.accepted.includes(username)).map(r=>({id:r.id,from:r.host,to:username,variant:r.variant,minutes:r.minutes,increment:r.increment,rated:false,createdAt:r.createdAt,custom:true}))].filter(ch=>/^[a-f0-9]{24}$/.test(ch.id)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)):[];
 };
 function refreshInvitationNotifications(){
   const username=getMe()?.name||'';
@@ -118,7 +119,7 @@ function refreshInvitationNotifications(){
   if(boundaries.length)invitationTimer=setTimeout(refreshInvitationNotifications,Math.max(16,Math.min(...boundaries)-now+6));
   const bell=app.querySelector('[data-do="toggleNotifications"]');
   if(bell){
-    bell.setAttribute('aria-label',`${incoming.length} pending game ${incoming.length===1?'challenge':'challenges'}. Open notifications`);
+    bell.setAttribute('aria-label',`${incoming.length} pending ${incoming.length===1?'notification':'notifications'}. Open notifications`);
     bell.setAttribute('aria-expanded',String(invitationCenterOpen));
     bell.classList.toggle('has-invites',incoming.length>0);
     const badge=bell.querySelector('.invite-badge');
@@ -128,12 +129,12 @@ function refreshInvitationNotifications(){
   // A toast is shown for ten seconds, then slides off the screen.
   // The bell retains all outstanding challenges until accepted or declined.
   const visible=(invitationCenterOpen?incoming:incoming.filter(ch=>!hiddenInvitationIds.has(ch.id)&&now<(invitationExpires.get(ch.id)||0)+invitationExitDurationMs)).slice(0,invitationCenterOpen?12:2);
-  const signature=JSON.stringify([username,invitationCenterOpen,incoming.map(ch=>[ch.id,ch.minutes,ch.increment,ch.rated,ch.from]),visible.map(ch=>[ch.id,!invitationCenterOpen&&now>=(invitationExpires.get(ch.id)||0)])]);
+  const signature=JSON.stringify([username,invitationCenterOpen,incoming.map(ch=>[ch.id,ch.minutes,ch.increment,ch.rated,ch.from,ch.friendRequest]),friendRequestBusy,visible.map(ch=>[ch.id,!invitationCenterOpen&&now>=(invitationExpires.get(ch.id)||0)])]);
   if(signature===invitationSignature)return;
   invitationSignature=signature;
   if(!username||(!invitationCenterOpen&&!visible.length)){renderMarkup(invitationRoot,'');return;}
-  const card=ch=>`<article class="invite-alert ${!invitationCenterOpen&&now>=(invitationExpires.get(ch.id)||0)?'invite-leaving':''}" data-invitation-id="${ch.id}"><div class="invite-alert-top"><div class="invite-avatar">${esc((ch.from||'?').slice(0,1).toUpperCase())}</div><div class="invite-alert-heading"><span>GAME INVITATION</span><strong>${esc(ch.from)} challenged you!</strong></div><button class="invite-close" type="button" data-invite-hide="${ch.id}" aria-label="Hide invitation from ${esc(ch.from)}">${ico('close',17)}</button></div><div class="invite-alert-details"><span>${ico('clock',15)} ${esc(timeName(ch.minutes,ch.increment))}</span><span>${ch.custom?esc(variantName(ch.variant))+' · Casual':ch.variant==='laser'?'⚡ Laser Chess · Casual':ch.rated?'Rated game':'Casual game'}</span></div><div class="invite-alert-actions"><button class="primary" data-invite-accept="${ch.id}" type="button">${ico('check',16)} Accept</button><button class="subdued-btn" data-invite-decline="${ch.id}" type="button">Decline</button></div></article>`;
-  renderMarkup(invitationRoot,`<aside class="invite-stack ${invitationCenterOpen?'invite-center-open':''}" role="region" aria-label="Chess game invitations">${invitationCenterOpen?`<div class="invite-center-header"><strong>${ico('bell',18)} Game invitations <span>${incoming.length}</span></strong><button type="button" class="invite-close" data-invite-toggle="true" aria-label="Close notifications">${ico('close',17)}</button></div>`:''}${visible.length?visible.map(card).join(''):(invitationCenterOpen?`<div class="invite-empty">${ico('check',24)}<strong>All caught up</strong><small>No pending game invitations.</small></div>`:'')}${!invitationCenterOpen&&incoming.length>visible.length?`<button class="invite-more" type="button" data-invite-toggle="true">View all ${incoming.length} invitations ${ico('arrow',14)}</button>`:''}</aside>`);
+  const card=ch=>`<article class="invite-alert ${!invitationCenterOpen&&now>=(invitationExpires.get(ch.id)||0)?'invite-leaving':''}" data-invitation-id="${ch.id}"><div class="invite-alert-top"><div class="invite-avatar">${esc((ch.from||'?').slice(0,1).toUpperCase())}</div><div class="invite-alert-heading"><span>${ch.friendRequest?'FRIEND REQUEST':'GAME INVITATION'}</span><strong>${esc(ch.from)} ${ch.friendRequest?'sent a friend request':'challenged you!'}</strong></div><button class="invite-close" type="button" data-invite-hide="${ch.id}" aria-label="Hide invitation from ${esc(ch.from)}">${ico('close',17)}</button></div>${ch.friendRequest?'':`<div class="invite-alert-details"><span>${ico('clock',15)} ${esc(timeName(ch.minutes,ch.increment))}</span><span>${ch.custom?esc(variantName(ch.variant))+' · Casual':ch.variant==='laser'?'⚡ Laser Chess · Casual':ch.rated?'Rated game':'Casual game'}</span></div>`}<div class="invite-alert-actions"><button class="primary" ${ch.friendRequest&&friendRequestBusy?'disabled':''} data-invite-accept="${ch.id}" type="button">${ico('check',16)} Accept</button><button class="subdued-btn" ${ch.friendRequest&&friendRequestBusy?'disabled':''} data-invite-decline="${ch.id}" type="button">Decline</button></div></article>`;
+  renderMarkup(invitationRoot,`<aside class="invite-stack ${invitationCenterOpen?'invite-center-open':''}" role="region" aria-label="Notifications">${invitationCenterOpen?`<div class="invite-center-header"><strong>${ico('bell',18)} Notifications <span>${incoming.length}</span></strong><button type="button" class="invite-close" data-invite-toggle="true" aria-label="Close notifications">${ico('close',17)}</button></div>`:''}${visible.length?visible.map(card).join(''):(invitationCenterOpen?`<div class="invite-empty">${ico('check',24)}<strong>All caught up</strong><small>No pending notifications.</small></div>`:'')}${!invitationCenterOpen&&incoming.length>visible.length?`<button class="invite-more" type="button" data-invite-toggle="true">View all ${incoming.length} notifications ${ico('arrow',14)}</button>`:''}</aside>`);
 }
 invitationRoot.addEventListener('click',async event=>{
   const button=event.target.closest('button');if(!button)return;
@@ -145,7 +146,7 @@ invitationRoot.addEventListener('click',async event=>{
   // Close the notification drawer when taking an action, so it never covers the game.
   invitationCenterOpen=false;
   button.disabled=true;
-  try{const invite=incomingInvitations().find(ch=>ch.id===id);if(invite?.custom){if(data.inviteAccept){openCustomRoom(id);await customRequest('accept',{id});}else await customRequest('decline',{id});}else await action(data.inviteAccept?'accept':'decline',{challenge:id});}
+  try{const invite=incomingInvitations().find(ch=>ch.id===id);if(invite?.friendRequest){await runFriendRequest(data.inviteAccept?'friend_accept':'friend_decline',{friendRequest:id});}else if(invite?.custom){if(data.inviteAccept){openCustomRoom(id);await customRequest('accept',{id});}else await customRequest('decline',{id});}else await action(data.inviteAccept?'accept':'decline',{challenge:id});}
   finally{button.disabled=false;refreshInvitationNotifications();}
 });
 
@@ -377,7 +378,7 @@ function showAcceptedGame(){
   return false;
 }
 
-async function api(action,data={}){const r=await fetch('/api/club',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...data})});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');if(j.token){token=j.token;localStorage.setItem('rook-token',token);}state=j;refreshInvitationNotifications();refreshPresence();return j;}
+async function api(action,data={}){const epoch=friendRequestEpoch;const r=await fetch('/api/club',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...data})});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');if(j.token){token=j.token;localStorage.setItem('rook-token',token);}if(action==='state'&&(epoch!==friendRequestEpoch||friendRequestBusy))return j;state=j;refreshInvitationNotifications();refreshPresence();return j;}
 function resultPerspective(){
   const r=result();if(!r||r==='draw')return {kind:'draw',side:null,headline:'Game drawn'};
   let yourSide=null;
@@ -491,8 +492,14 @@ async function action(a,d={}){
       openGame(response.game);
     }else if(a==='challenge'&&response.challengeId){
       openChallenge(response.challengeId);
-    }else if(a==='friend'){
-      notice='Friend added to your list.';
+    }else if(a==='friend_request'||a==='friend'){
+      notice='Friend request sent.';
+    }else if(a==='friend_accept'){
+      notice='Friend request accepted.';
+    }else if(a==='friend_decline'){
+      notice='Friend request declined.';
+    }else if(a==='friend_cancel'){
+      notice='Friend request canceled.';
     }else if(a==='cancel_challenge'){
       notice='Invitation closed.';
       navigate('play');
@@ -1318,13 +1325,37 @@ function botSpeechBubble(){
 function setupPanel(bot=false){return `<div class="setup-card ${bot?'personality-setup':''}"><div class="panel-name"><button class="quiet" data-page="play" aria-label="Back to Play">${ico('back',18)}</button>${bot?'Play Bots':'Play on one device'}</div><div class="panel-inset" ${bot?'data-scroll-region="bot-setup-panel"':''}>${bot?botPicker():'<div class="panel-caption">GAME SETTINGS</div>'}<label class="panel-caption">PLAY AS</label><select id="color">${['random','white','black'].map(col=>`<option value="${col}" ${col===prefs.color?'selected':''}>${col[0].toUpperCase()+col.slice(1)}</option>`).join('')}</select><div class="panel-caption">GAME TYPE</div>${gameTypePicker()}${bot&&laserChoice?'<p class="minor-hint">Hold Ctrl and press comma (,) together on your turn after moving your first pawn.</p>':''}<div class="panel-caption">TIME CONTROL</div>${timePicker()}${bot?'':`<button class="primary full big-start" data-do="local">Start local match ${ico('arrow',17)}</button>`}</div>${bot?`<div class="bot-start-footer"><button class="primary full big-start" data-do="bot">Play ${esc(getBot(selectedBotId).name)} ${ico('arrow',17)}</button></div>`:''}</div>`;}
 function setupLayout(bot=false){return `<div class="play-grid ${bot?'bot-setup-grid':''}"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('game',15)} GAME PREVIEW</div></div><div class="player preview-player">${bot?botAvatar(getBot(selectedBotId),'small'):userAvatar('Player 2')}<div><strong>${bot?esc(getBot(selectedBotId).name):'Player 2'}</strong><small>${bot?getBot(selectedBotId).elo+' Elo':'Local opponent'}</small></div><span class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</span></div>${boardView(false)}<div class="player preview-player">${userAvatar('You')}<div><strong>${esc(currentUserName()||'You')}</strong><small>White pieces</small></div><span class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</span></div></div>${setupPanel(bot)}</div>`;}
 function authView(){const login=page==='login';return `<div class="auth-scene"><div class="auth-graphic"><div class="auth-overlay"><div class="eyebrow">WELCOME TO THE CLUB</div><h1>Think ahead.<br>Play boldly.</h1><p>Great games start with one move.</p><div class="auth-hero-piece">♞</div></div></div><div class="auth-panel"><div class="auth-logo">♜ <span>rookhouse<small>YOUR CHESS CLUB</small></span></div><div class="eyebrow">${login?'WELCOME BACK':'JOIN ROOKHOUSE'}</div><h1>${login?'Sign in to play.':'Create your account.'}</h1><p class="auth-sub">${login?'Continue your chess journey and find your next match.':'Join a friendly space to learn and compete.'}</p><form id="auth-form"><label>Username<input id="name" placeholder="Your username" autocomplete="username" minlength="3" maxlength="20" value="${esc(authName)}" required></label><label>Password<input id="password" placeholder="At least 8 characters" autocomplete="${login?'current-password':'new-password'}" minlength="8" type="password" value="${esc(authPassword)}" required></label><button class="primary big-start full" type="submit">${login?'Sign in':'Create account'} ${ico('arrow',19)}</button></form><p class="auth-swap">${login?'New to Rookhouse?':'Already have an account?'} ${go(login?'register':'login',login?'Create an account':'Sign in','quiet')}</p><p class="auth-fineprint">Your account stays connected to the existing Rookhouse club.</p></div></div>`;}
+async function runFriendRequest(actionName,data){
+  if(friendRequestBusy)return;
+  friendRequestBusy=true;
+  friendRequestEpoch++;
+  render();
+  try{await action(actionName,data);}
+  finally{friendRequestBusy=false;render();}
+}
+function friendRequestButton(me,player){
+  const request=(state?.friendRequests||[]).find(r=>(r.from===me.name&&r.to===player.name)||(r.to===me.name&&r.from===player.name));
+  if(request?.from===me.name)return '<button class="smallbtn" disabled>Request sent</button>';
+  const disabled=friendRequestBusy?'disabled':'';
+  if(request?.to===me.name)return `<button class="smallbtn" data-friend-accept="${esc(request.id)}" ${disabled}>Accept request</button>`;
+  return `<button class="smallbtn" data-friend="${esc(player.name)}" ${disabled}>Add friend</button>`;
+}
+function friendRequestsPanel(me){
+  const requests=state?.friendRequests||[],incoming=requests.filter(r=>r.to===me.name),outgoing=requests.filter(r=>r.from===me.name);
+  const disabled=friendRequestBusy?'disabled':'';
+  const row=(r,received)=>{
+    const name=received?r.from:r.to;
+    return `<div class="friend-row friend-request-row" data-render-key="friend-request:${esc(r.id)}">${userAvatar(name)}<div class="friend-name"><strong>${esc(name)}</strong><small>${received?'Wants to be your friend':'Awaiting acceptance'}</small></div><div class="friend-request-actions">${received?`<button class="smallbtn" data-friend-accept="${esc(r.id)}" aria-label="Accept friend request from ${esc(name)}" ${disabled}>Accept</button><button class="smallbtn" data-friend-decline="${esc(r.id)}" aria-label="Decline friend request from ${esc(name)}" ${disabled}>Decline</button>`:`<button class="smallbtn" data-friend-cancel="${esc(r.id)}" aria-label="Cancel friend request to ${esc(name)}" ${disabled}>Cancel</button>`}</div></div>`;
+  };
+  return `<section class="dash-panel" id="friend-requests"><h3>${ico('friend',17)} Friend requests</h3>${incoming.length?`<h4 class="friend-request-heading">Received (${incoming.length})</h4>${incoming.map(r=>row(r,true)).join('')}`:''}${outgoing.length?`<h4 class="friend-request-heading">Sent (${outgoing.length})</h4>${outgoing.map(r=>row(r,false)).join('')}`:''}${!incoming.length&&!outgoing.length?'<div class="list-empty">No pending friend requests.</div>':''}</section>`;
+}
 function friendSearchResults(me){
   const query=slug(friendSearch);
   const matches=findFriendMatches(state?.players||[],query,me);
   const empty=query.length<2?'Enter at least 2 characters to search for a username.':'No matching players found.';
-  return `<div id="friend-search-results" aria-live="polite">${matches.length?matches.map(p=>`<div class="friend-row" data-render-key="friend-result:${esc(p.name)}">${userAvatar(p.name)}<div class="friend-name"><strong>${esc(p.name)}</strong><small>${p.rating} Elo · ${presenceText(p.name)}</small></div><button class="smallbtn" data-friend="${esc(p.name)}">Add friend</button></div>`).join(''):`<div class="list-empty">${empty}</div>`}</div>`;
+  return `<div id="friend-search-results" aria-live="polite">${matches.length?matches.map(p=>`<div class="friend-row" data-render-key="friend-result:${esc(p.name)}">${userAvatar(p.name)}<div class="friend-name"><strong>${esc(p.name)}</strong><small>${p.rating} Elo · ${presenceText(p.name)}</small></div>${friendRequestButton(me,p)}</div>`).join(''):`<div class="list-empty">${empty}</div>`}</div>`;
 }
-function friendsView(){const me=getMe();if(!me)return gate('Connect with players','Sign in to send friend requests, challenge players, and spectate matches.');const friends=me.friends||[],games=state?.games||[];return `<div class="profile-layout"><section class="dash-panel"><div class="section-header"><h2>Friends <span class="muted">(${friends.length})</span></h2></div>${friends.length?friends.map(f=>`<div class="friend-row">${userAvatar(f)}<div class="friend-name"><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}${friendWatch(f)?" · Playing a bot":""}</small></div>${friendWatch(f)?`<button class="smallbtn watch-friend-button" data-watch-room="${esc(friendWatch(f).id)}">${ico("eye",16)} Watch</button>`:""}<button class="smallbtn" data-target="${esc(f)}">${ico('play',16)} Challenge</button></div>`).join(''):'<div class="list-empty">Your friends will appear here after you add someone.</div>'}<h3 class="sectiontitle">Find players</h3><div class="friends-search">${ico('search',19)}<input id="friend-search" aria-label="Search usernames" placeholder="Search by username" maxlength="20" autocomplete="off" value="${esc(friendSearch)}"></div>${friendSearchResults(me)}</section><div class="sidebar-stack"><section class="dash-panel"><h3>${ico('friend',17)} Challenges</h3>${challengeList()}</section><section class="dash-panel"><h3>${ico('eye',17)} Spectate friends</h3>${watchList()}<h3 class="sectiontitle">Live chess variants</h3>${variantWatchList()}${gameList(games.filter(g=>!g.result&&(!g.variant||g.variant==='standard')&&(friends.includes(g.white)||friends.includes(g.black))),5)}</section></div></div>`;}
+function friendsView(){const me=getMe();if(!me)return gate('Connect with players','Sign in to send friend requests, challenge players, and spectate matches.');const friends=me.friends||[],games=state?.games||[];return `<div class="profile-layout"><section class="dash-panel"><div class="section-header"><h2>Friends <span class="muted">(${friends.length})</span></h2></div>${friends.length?friends.map(f=>`<div class="friend-row">${userAvatar(f)}<div class="friend-name"><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}${friendWatch(f)?" · Playing a bot":""}</small></div>${friendWatch(f)?`<button class="smallbtn watch-friend-button" data-watch-room="${esc(friendWatch(f).id)}">${ico("eye",16)} Watch</button>`:""}<button class="smallbtn" data-target="${esc(f)}">${ico('play',16)} Challenge</button></div>`).join(''):'<div class="list-empty">Your friends will appear here after a request is accepted.</div>'}<h3 class="sectiontitle">Find players</h3><div class="friends-search">${ico('search',19)}<input id="friend-search" aria-label="Search usernames" placeholder="Search by username" maxlength="20" autocomplete="off" value="${esc(friendSearch)}"></div>${friendSearchResults(me)}</section><div class="sidebar-stack">${friendRequestsPanel(me)}<section class="dash-panel"><h3>${ico('friend',17)} Challenges</h3>${challengeList()}</section><section class="dash-panel"><h3>${ico('eye',17)} Spectate friends</h3>${watchList()}<h3 class="sectiontitle">Live chess variants</h3>${variantWatchList()}${gameList(games.filter(g=>!g.result&&(!g.variant||g.variant==='standard')&&(friends.includes(g.white)||friends.includes(g.black))),5)}</section></div></div>`;}
 function gate(title,detail){return `<div class="empty-gate"><div>${ico('lock',34)}</div><h2>${title}</h2><p>${detail}</p><div class="auth-actions">${go('login','Sign in','primary')}${go('register','Create account','subdued-btn')}</div></div>`;}
 function profileHeader(){const me=getMe();return `<div class="profile-hero">${userAvatar(me.name,true)}<div class="profile-intro"><h1>${esc(me.name)}</h1><p>${ico('medal',16)} ${me.rating} Elo · ${me.friends.length} friends</p>${presenceText(me.name)}</div>${go('settings',`${ico('settings',16)} Edit preferences`,'subdued-btn')}</div><div class="profile-tabs">${[['overview','Overview'],['games','Games'],['stats','Stats'],['friends','Friends']].map(([id,txt])=>`<button class="${profileTab===id?'active':''}" data-profile-tab="${id}">${txt}</button>`).join('')}</div>`;}
 function profileView(){const me=getMe();if(!me)return gate('Your player profile','Sign in to track games, your Elo rating and your club activity.');const games=state.games.filter(g=>[g.white,g.black].includes(me.name)),fin=games.filter(g=>g.result),wins=fin.filter(g=>(g.result==='white'?g.white:g.result==='black'?g.black:null)===me.name).length,losses=fin.filter(g=>g.result!=='draw'&&((g.result==='white'?g.white:g.black)!==me.name)).length,draws=fin.filter(g=>g.result==='draw').length;let part='';
@@ -1573,7 +1604,10 @@ if(d.challengeRoom)return openChallenge(d.challengeRoom);
 if(d.accept)return action('accept',{challenge:d.accept});
 if(d.decline)return action('decline',{challenge:d.decline});
 if(d.target){targetDraft=d.target;gameTab='new';playPane='friend-challenge';timeExpanded=false;advancedTimeExpanded=false;friendMode=getMe()?.friends?.includes(d.target)?'friend':'username';selectGameVariant('standard');return navigate('play');}
-if(d.friend)return action('friend',{target:d.friend});
+if(d.friendAccept)return runFriendRequest('friend_accept',{friendRequest:d.friendAccept});
+if(d.friendDecline)return runFriendRequest('friend_decline',{friendRequest:d.friendDecline});
+if(d.friendCancel)return runFriendRequest('friend_cancel',{friendRequest:d.friendCancel});
+if(d.friend)return runFriendRequest('friend_request',{target:d.friend});
 if(d.minutes!==undefined){prefs.minutes=Number(d.minutes);prefs.increment=Number(d.increment);if(playPane==='friend-challenge'&&['play','online'].includes(page)){timeExpanded=false;advancedTimeExpanded=false;}savePrefs();render();return;}
 if(d.botId){selectedBotId=getBot(d.botId).id;return render();}
 if(d.botCategory){const category=d.botCategory;if(!BOT_CATEGORIES.includes(category))return;openBotCategories.has(category)?openBotCategories.delete(category):openBotCategories.add(category);return render();}
@@ -1806,7 +1840,7 @@ setInterval(()=>{if(page==='variant-room')runCustomBots();},700);
 // Polling does not need a persistent server process and works with Vercel functions.
 // Guard overlapping requests and automatically enter games accepted by another player.
 setInterval(async()=>{
-  if(!token||polling||busy||premoveBusy||customBusy||['login','register'].includes(page))return;
+  if(!token||polling||busy||premoveBusy||customBusy||friendRequestBusy||['login','register'].includes(page))return;
   polling=true;
   try{
     const before=stateWithoutPresence(state);
@@ -1817,7 +1851,7 @@ setInterval(async()=>{
       if(game){roomLoading=false;lastRoomError='';}
     }
     sync();
-    if(before!==stateWithoutPresence(state)&&(page==='spectate'||!document.activeElement?.matches('input:not([readonly]),select,textarea'))){if(page==='variant-room'&&customRoomId&&getCustomRoom()?.status!=='running'){customSelection=null;customPromotion=null;}render();if(page==='variant-room')customCelebrateIfWon();}
+    if(before!==stateWithoutPresence(state)&&(page==='spectate'||page==='friends'||!document.activeElement?.matches('input:not([readonly]),select,textarea'))){if(page==='variant-room'&&customRoomId&&getCustomRoom()?.status!=='running'){customSelection=null;customPromotion=null;}render();if(page==='variant-room')customCelebrateIfWon();}
     await tryQueuedPremove();
   }catch(error){
     if(page==='game'||page==='waiting'){
