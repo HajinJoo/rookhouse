@@ -60,7 +60,7 @@ function laserAction(state,game,side,action,target,position){
   if(!pawn||pawn.type!=='p'||pawn.color!==color)fail('Your first moved pawn is not available.');
   if(action==='laser_transform'){
     if(own.active)fail('Your laser pawn is already active.');
-    own.active=true;recordLaserEffect(game,{id:id(),kind:'transform',from:own.first,color,at:Date.now()});
+    own.active=true;recordLaserEffect(game,{id:id(),kind:'transform',ply:game.moves.length,from:own.first,color,at:Date.now()});
     return;
   }
   if(!own.active)fail('Activate your pawn first.');
@@ -82,7 +82,7 @@ function laserAction(state,game,side,action,target,position){
   game[side+'Ms']=Math.max(0,game[side+'Ms']-(now-game.updated))+game.increment*1000;
   game.updated=now;game.fen=next.fen();
   game.moves.push('⚡'+own.first+'x'+target);
-  recordLaserEffect(game,{id:id(),kind:'fire',from:own.first,to:target,color,victim:victim.type,victimColor:victim.color,at:now});
+  recordLaserEffect(game,{id:id(),kind:'fire',ply:game.moves.length,from:own.first,to:target,color,victim:victim.type,victimColor:victim.color,at:now});
   if(next.isCheckmate())finish(state,game,side);
   else if(next.isDraw())finish(state,game,'draw');
 }

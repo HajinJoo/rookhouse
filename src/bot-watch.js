@@ -8,6 +8,15 @@ const requireValue=(ok,msg)=>{if(!ok)throw Error(msg);};
 const safeClock=n=>{requireValue(Number.isFinite(n)&&n>=0&&n<=86400000,'Invalid watch clock');return Math.floor(n);};
 const safeText=(s,n)=>typeof s==='string'?s.slice(0,n):'';
 const safeRoles=['p','n','b','r','q','k'];
+const safeCounter=value=>Number.isSafeInteger(value)&&value>=0?value:null;
+const safeMoveFlags=move=>({capture:move.capture===true,check:move.check===true,castle:move.castle===true,drop:move.drop===true,promotion:move.promotion===true});
+function safeLaser(effect){
+ if(!effect||!validId(effect.id)||!square(effect.from)||!['w','b'].includes(effect.color))return null;
+ const base={id:effect.id,from:effect.from,color:effect.color,ply:safeCounter(effect.ply)};
+ if(effect.kind==='transform')return {...base,kind:'transform'};
+ if(effect.kind!=='fire'||!square(effect.to)||!['p','n','b','q'].includes(effect.victim)||!['w','b'].includes(effect.victimColor))return null;
+ return {...base,kind:'fire',to:effect.to,victim:effect.victim,victimColor:effect.victimColor};
+}
 function safeCustom(input,variant){
  const n=variant==='fourplayer'?14:8,count=n===14?4:2;
  requireValue(input&&Array.isArray(input.boards)&&input.boards.length===(variant==='bughouse'?2:1),'Invalid watch boards');
@@ -16,7 +25,9 @@ function safeCustom(input,variant){
   const cells=b.cells.map(p=>{if(p===null)return null;requireValue(p&&Number.isInteger(p.s)&&p.s>=0&&p.s<count&&safeRoles.includes(p.r),'Invalid piece');return {s:p.s,r:p.r};});
   const pockets=Array.from({length:count},(_,i)=>Object.fromEntries(safeRoles.slice(0,5).map(r=>{const value=b.pockets?.[i]?.[r]??0;requireValue(Number.isInteger(value)&&value>=0&&value<=128,'Invalid reserve');return [r,value];})));
   const idx=i=>Number.isInteger(i)&&i>=0&&i<n*n;
-  const last=b.last&&idx(b.last.to)?{from:idx(b.last.from)?b.last.from:null,to:b.last.to}:null;
+  const m=b.last;
+  const last=m&&idx(m.to)?{from:idx(m.from)?m.from:null,to:m.to,...safeMoveFlags(m),ply:safeCounter(m.ply),
+   rook:idx(m.rook?.from)&&idx(m.rook?.to)?{from:m.rook.from,to:m.rook.to}:null}:null;
   return {id:variant,n,count,turn:b.turn,cells,pockets,last};
  })};
 }
@@ -40,9 +51,11 @@ export function publishBotWatch(state,me,input,bots,now=Date.now()){
  if(custom){position=safeCustom(input.position,variant);turn=position.boards.map(b=>b.turn);}
  else {requireValue(typeof input.fen==='string'&&input.fen.length<=120,'Invalid FEN');const c=new Chess(input.fen);position=c.fen();turn=c.turn();botSide=input.botSide;requireValue(['w','b'].includes(botSide),'Invalid bot side');}
  const captures=Array.isArray(input.captures)?input.captures.slice(0,128).filter(m=>['w','b'].includes(m?.color)&&safeRoles.slice(0,5).includes(m.captured)).map(m=>({color:m.color,captured:m.captured})):[];
- const last=input.last&&square(input.last.from)&&square(input.last.to)?{from:input.last.from,to:input.last.to}:null;
+ const m=input.last;
+ const last=m&&square(m.from)&&square(m.to)?{from:m.from,to:m.to,...safeMoveFlags(m),
+  rook:square(m.rook?.from)&&square(m.rook?.to)?{from:m.rook.from,to:m.rook.to}:null}:null;
  const laser=variant==='laser'?['w','b'].map(color=>({color,square:square(input.laser?.[color]?.first)&&input.laser[color].active?input.laser[color].first:null})):null;
- state.botWatches[me.name]={id:input.id,owner:me.name,variant,custom,botId:bot?.id??null,botName:custom?roster.slice(1).join(' · '):bot?.name??'Rook bots',players:roster,botElo:bot?.elo??null,botSide,position,turn,clocks,started:input.started===true,result,captures,last,laser,dialogue:safeText(input.dialogue,180),updatedAt:now};
+ state.botWatches[me.name]={id:input.id,owner:me.name,variant,custom,botId:bot?.id??null,botName:custom?roster.slice(1).join(' · '):bot?.name??'Rook bots',players:roster,botElo:bot?.elo??null,botSide,position,turn,clocks,started:input.started===true,result,captures,last,ply:safeCounter(input.ply),laser,laserEffect:variant==='laser'?safeLaser(input.laserEffect):null,dialogue:safeText(input.dialogue,180),updatedAt:now};
 }
 export function visibleBotWatches(state,me,now=Date.now()){
  return Object.values(state.botWatches||{}).filter(w=>{

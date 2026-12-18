@@ -76,7 +76,7 @@ function applyBoard(b,m){
  b.ep=null;
  if(m.double&&rankOf(b,s,m.from)===1){const [x,y]=xy(b,m.from),[dx,dy]=forward(b,s);b.ep={to:pos(b,x+dx,y+dy),pawn:m.to,s};}
  if(b.id==='crazyhouse'&&victim&&!m.castle)b.pockets[s][victim.promoted?'p':victim.r]++;
- b.half=pc.r==='p'||victim&&!m.castle||m.drop?0:b.half+1;b.last={from:m.from??null,to:m.castle?.kt??m.to,capture:!!victim&&!m.castle};b.turn=(s+1)%b.count;
+ b.half=pc.r==='p'||victim&&!m.castle||m.drop?0:b.half+1;b.last={from:m.from??null,to:m.castle?.kt??m.to,capture:!!victim&&!m.castle,ply:(b.last?.ply??0)+1,drop:!!m.drop,promotion:!!m.promotion,castle:!!m.castle,rook:m.castle?{from:m.to,to:m.castle.rt}:null};b.turn=(s+1)%b.count;
  return m.castle?null:victim;
 }
 function castleMoves(b,s){
