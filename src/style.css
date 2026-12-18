@@ -1166,3 +1166,10 @@ html,body{max-width:100%;overflow-x:clip}
   .square .dot,.custom-target,.iso-dot,.board-invalid-ripple{animation:none!important}
 }
 .board-drag-trail{position:fixed;z-index:9999;opacity:0;transition:opacity 65ms ease-out}
+
+/* Friend requests share the existing player-list styling. */
+.friend-request-heading{margin:15px 0 3px;color:var(--muted);font-size:12px;font-weight:650}
+.friend-request-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.friend-request-row{flex-wrap:wrap}
+.friend-request-row .friend-name{min-width:100px;flex:1}
+.friend-request-row .smallbtn:disabled,#friend-search-results .smallbtn:disabled{opacity:.6;cursor:default}

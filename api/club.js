@@ -5,6 +5,7 @@ import { publishBotWatch, visibleBotWatches, pruneBotWatches } from '../src/bot-
 import { normalizeVariant, modeOutcome, laserTargetError } from '../src/variants.js';
 import { tournamentAction, advanceTournaments } from '../src/tournament.js';
 import { variantRoomAction, tickVariantRoom } from '../src/variant-rooms.js';
+import { migrateFriendRequests, friendRequestAction, visibleFriendRequests } from '../src/friend-requests.js';
 import { randomBytes, scryptSync } from 'node:crypto';
 
 // The server is authoritative for matches, turns, clocks and Elo.
@@ -117,7 +118,7 @@ export default async function handler(req, res) {
 
   const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   try {
-    const { action, token, name, password, target, game, move, settings, challenge, tournament, variantRoom, botWatch } = req.body || {};
+    const { action, token, name, password, target, game, move, settings, challenge, tournament, variantRoom, botWatch, friendRequest } = req.body || {};
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data: row, error } = await db.from('club_state').select('*').eq('id', 1).single();
       if (error) throw error;
@@ -128,6 +129,7 @@ export default async function handler(req, res) {
       state.tournaments ||= {};
       state.variantRooms ||= {};
       state.botWatches ||= {};
+      const migratedFriends = migrateFriendRequests(state,id);
       let reply = {};
       let me = Object.values(state.users).find(user => user.token === token && token);
       let dirty = true;
@@ -162,10 +164,8 @@ export default async function handler(req, res) {
         } else if (typeof action==='string'&&action.startsWith('tournament_')) {
           const t=tournamentAction(state,me,action,tournament,id);
           reply.tournamentId=t.id;
-        } else if (action === 'friend') {
-          const username = normalizeName(target);
-          if (!state.users[username] || username === me.name) fail('Unknown player');
-          if (!me.friends.includes(username)) me.friends.push(username);
+        } else if (action === 'friend' || ['friend_request','friend_accept','friend_decline','friend_cancel'].includes(action)) {
+          friendRequestAction(state,me,action,{target,friendRequest},id);
         } else if (action === 'challenge') {
           const username = normalizeName(target);
           if (username && (!state.users[username] || username === me.name)) fail('Unknown player');
@@ -239,6 +239,7 @@ export default async function handler(req, res) {
         } else fail('Unknown action');
       }
 
+      if(migratedFriends)dirty=true;
       if(advanceTournaments(state,id))dirty=true;
       for(const room of Object.values(state.variantRooms))if(tickVariantRoom(room))dirty=true;
       const presenceNow=Date.now();
@@ -247,6 +248,7 @@ export default async function handler(req, res) {
       if(pruneBotWatches(state,presenceNow))dirty=true;
       reply.botWatches=visibleBotWatches(state,me,presenceNow);
       reply.me = publicUser(me,presenceNow);
+      reply.friendRequests = visibleFriendRequests(state,me);
       reply.players = Object.values(state.users).map(user => ({ name: user.name, rating: user.rating, online:isOnline(user,presenceNow) }));
       reply.tournaments=Object.values(state.tournaments).filter(t=>t.players.includes(me.name));
       reply.variantRooms=Object.values(state.variantRooms).filter(r=>r.players.includes(me.name));
