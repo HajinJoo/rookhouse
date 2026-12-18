@@ -1029,3 +1029,10 @@ html,body{max-width:100%;overflow-x:clip}
 .challenge-send{min-height:56px;font-size:19px}
 .challenge-link{min-height:44px}
 @media(max-width:460px){.friend-challenge-pane{padding:12px 14px 18px}.challenge-opponent .useravatar.large{width:66px;height:66px}.challenge-color{width:40px;height:40px}}
+
+/* Scroll vertically where needed; keep intentional horizontal navigation usable. */
+.tab-content,.bot-category-list,.tournament-friend-list,.challenge-card-grid,.invite-stack{overflow-x:hidden;min-width:0}
+.challenge-filter-row{flex-wrap:wrap;overflow-x:hidden}
+@media(max-width:720px){.sidebar,.sidebar-links,.settings-navigation{scrollbar-width:none}.sidebar::-webkit-scrollbar,.sidebar-links::-webkit-scrollbar,.settings-navigation::-webkit-scrollbar{display:none}}
+.friend-challenge-pane .menu-select>.ico:last-child{margin-left:0}
+.friend-challenge-pane .variant-options{max-width:100%;min-width:0;overflow-x:hidden}
