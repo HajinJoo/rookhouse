@@ -4,7 +4,7 @@ export const angledBoards = Object.fromEntries([
   'wood-wood','wood-stone','wood-marble','marble-marble','marble-stone','marble-wood',
   'glass-marble','glass-metal','glass-wood','plastic-marble','plastic-stone','plastic-wood'
 ].map(id=>[id,id.split('-').map(s=>s[0].toUpperCase()+s.slice(1)).join(' / ')]));
-export const ISO_W=1024, ISO_H=720, ISO_TOP=130;
+export const ISO_W=1024, ISO_H=650, ISO_TOP=70;
 const typeIndex={k:0,q:1,r:2,b:3,n:4,p:5};
 const typeSize={k:102,q:98,r:82,b:88,n:88,p:72};
 const safeSet=id=>Object.hasOwn(angledSets,id)?id:'deco';
@@ -43,5 +43,5 @@ export function angledMarkup(position,{board='wood-wood',set='deco',flip=false,s
       pieces.push(`<button type="button" class="iso-piece-control ${active?'iso-held':''} ${active&&animate?'iso-spinning':''}" style="${style}" data-square="${sq}" aria-label="${label}" ${interactive?'':'disabled'}><span class="iso-shadow"></span><span class="piece iso-sprite" data-piece="${sq}" draggable="${interactive}" aria-hidden="true"></span></button>`);
     }
   }
-  return `<div ${id?'id="'+id+'"':''} class="iso-board" data-iso-board="${board}" style="--iso-atlas:url('/angled/${set}.webp')" role="group" aria-label="Angled chessboard"><img class="iso-art" src="/angled/${board}.webp" alt="" draggable="false">${tiles.join('')}${labels.join('')}${pieces.join('')}${annotations?`<svg id="board-annotations" class="board-annotations iso-annotations" viewBox="0 0 ${ISO_W} ${ISO_H}" preserveAspectRatio="none" aria-hidden="true"></svg>`:''}</div>`;
+  return `<div ${id?'id="'+id+'"':''} class="iso-board" data-iso-board="${board}" style="--iso-atlas:url('/angled/${set}.webp');--iso-ratio:${ISO_W}/${ISO_H};--iso-art-top:${pct(ISO_TOP,ISO_H)};--iso-art-height:${pct(560,ISO_H)};--iso-tile-height:${pct(64,ISO_H)}" role="group" aria-label="Angled chessboard"><img class="iso-art" src="/angled/${board}.webp" alt="" draggable="false">${tiles.join('')}${labels.join('')}${pieces.join('')}${annotations?`<svg id="board-annotations" class="board-annotations iso-annotations" viewBox="0 0 ${ISO_W} ${ISO_H}" preserveAspectRatio="none" aria-hidden="true"></svg>`:''}</div>`;
 }
