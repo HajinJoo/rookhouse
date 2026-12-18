@@ -4,7 +4,7 @@ const views = new WeakMap();
 const actionKeys = [
   'data-invitation-id', 'data-bot-message', 'data-bot-id', 'data-game',
   'data-tournament-open', 'data-tournament-friend', 'data-custom-room',
-  'data-custom-invite', 'data-custom-square', 'data-square', 'data-piece',
+  'data-custom-invite', 'data-custom-square', 'data-watch-square', 'data-square', 'data-piece',
   'data-scroll-region', 'data-select-pref', 'data-variant-detail', 'data-page',
   'data-settings-section', 'data-appearance-tab', 'data-pref', 'data-do'
 ];
