@@ -1036,3 +1036,38 @@ html,body{max-width:100%;overflow-x:clip}
 @media(max-width:720px){.sidebar,.sidebar-links,.settings-navigation{scrollbar-width:none}.sidebar::-webkit-scrollbar,.sidebar-links::-webkit-scrollbar,.settings-navigation::-webkit-scrollbar{display:none}}
 .friend-challenge-pane .menu-select>.ico:last-child{margin-left:0}
 .friend-challenge-pane .variant-options{max-width:100%;min-width:0;overflow-x:hidden}
+
+/* Optional angled view — real sprite frames, independent of the chess rules. */
+.iso-board{position:relative;display:block;width:100%;aspect-ratio:1024/720;isolation:isolate;overflow:visible;container-type:inline-size;user-select:none;touch-action:manipulation}
+.board-shell:has(>.iso-board){aspect-ratio:1024/720}
+.iso-art{position:absolute;left:0;top:18.0556%;width:100%;height:77.7778%;object-fit:fill;pointer-events:none;filter:drop-shadow(0 12px 15px #0005)}
+.iso-board .iso-square{position:absolute;width:12.5%;height:8.8889%;padding:0;border:0;border-radius:0;background:transparent;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);transform:translate(-50%,-50%);display:grid;place-items:center;z-index:1;box-shadow:none;transition:background-color .12s;filter:none;cursor:pointer}
+.iso-board .iso-square:hover:not(:disabled),.iso-board .iso-square:focus-visible{background:#ffffff35;transform:translate(-50%,-50%);filter:none}
+.iso-board .iso-square.iso-last{background:#f8db5970}
+.iso-board .iso-square.iso-selected{background:#ffe46a99}
+.iso-board .iso-square.iso-premove{background:#4ed1a077}
+.iso-board .iso-square.iso-check{background:#ff514ea0}
+.iso-board .iso-square.iso-capture{background:#85b97180}
+.iso-dot{width:20%;aspect-ratio:1;border-radius:50%;background:#17331a9e;border:1px solid #d2f7b4a0}
+.iso-board .iso-piece-control{position:absolute;width:var(--sprite-size);aspect-ratio:1;height:auto;padding:0;border:0;background:transparent;transform:translate(-50%,-93%);border-radius:0;box-shadow:none;transition:none;filter:none;overflow:visible;cursor:pointer}
+.iso-board .iso-piece-control:hover,.iso-board .iso-piece-control:active,.iso-board .iso-piece-control:focus-visible{background:none;transform:translate(-50%,-93%);filter:none}
+.iso-board .iso-piece-control:focus-visible{outline:2px solid #d7efac;outline-offset:0}
+.iso-board .iso-piece-control:disabled,.iso-board .iso-square:disabled{cursor:default}
+.iso-board .iso-sprite{position:absolute;inset:0;width:100%;height:100%;display:block;aspect-ratio:1;background-image:var(--iso-atlas);background-size:3100% 1200%;background-position:0% var(--sheet-y);background-repeat:no-repeat;filter:drop-shadow(1px 2px 1px #0004);transition:none;touch-action:none;cursor:grab}
+.iso-shadow{position:absolute;width:54%;height:15%;bottom:5%;left:23%;border-radius:50%;background:#0005;filter:blur(2px);pointer-events:none}
+.iso-held .iso-shadow{opacity:.48;transform:scale(.8)}
+.iso-board .iso-held .iso-sprite{transform:translateY(-25%)}
+.iso-board .iso-spinning .iso-sprite{animation:iso-lift .22s cubic-bezier(.19,1,.22,1) both,iso-spin 4s steps(30,end) infinite}
+@keyframes iso-lift{from{transform:translateY(0)}to{transform:translateY(-25%)}}
+@keyframes iso-spin{from{background-position-x:0%}to{background-position-x:100%}}
+.iso-board .iso-sprite.dragging{opacity:.45}
+.iso-coord{position:absolute;transform:translate(-50%,-50%);z-index:2;color:#fff;font-size:clamp(7px,1.65cqw,13px);font-weight:750;text-shadow:0 1px 3px #000,0 0 3px #000;pointer-events:none}
+.iso-board .iso-annotations{z-index:100}
+.angled-settings{display:grid;gap:10px;margin-top:12px}
+.angled-settings .set-input{display:grid;gap:5px}
+.angled-settings .iso-board{max-width:520px;margin:auto}
+@media(prefers-reduced-motion:reduce){.iso-board .iso-spinning .iso-sprite{animation:none!important}}
+
+.iso-board .iso-piece-control{pointer-events:none}
+.iso-board .iso-piece-control .iso-sprite{pointer-events:auto;clip-path:polygon(25% 0,75% 0,86% 100%,14% 100%)}
+.iso-board .iso-piece-control:disabled .iso-sprite{pointer-events:none}

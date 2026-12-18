@@ -8,6 +8,7 @@ import { VARIANTS, variantById, extraRule, normalizeVariant, modeOutcome, checkC
 import { tournamentSizes, tournamentStandings } from './tournament.js';
 import { customModes, newCustomGame, legalMoves as customLegal, checked as customChecked, botMove as customBotMove, variantBotScore } from './custom-variants.js';
 import { seatCount, boardSeat, roomTeam, newVariantRoom, startVariantRoom, remaining as variantRemaining, roomMove, roomResign, tickVariantRoom } from './variant-rooms.js';
+import { angledSets, angledBoards, angledMarkup, isoCenter, isoSquareAt, isoDiamond, ISO_W, ISO_H } from './angled-board.js';
 import './style.css';
 
 /* ROOKHOUSE • Original interface, inspired by modern chess-club dashboards. */
@@ -63,7 +64,7 @@ const niceName=id=>({'8_bit':'8-Bit','3d_chesskid':'3D ChessKid','3d_plastic':'3
 const pieceHTML=(piece,options={})=>{const {square='',draggable=false,extraClass='',set}=options;return `<img class="piece ${piece.color} ${extraClass}" ${square?`data-piece=\"${square}\"`:''} src="${pieceSrc(piece,set||prefs.pieces)}" alt="${piece.color==='w'?'White':'Black'} ${pieceLabels[piece.type]}" ${draggable?'draggable=\"true\"':''}>`;};
 const variants=boardThemes;
 const colorNames=Object.fromEntries(boardThemes.map(id=>[id,niceName(id)]));
-const defaultPrefs = {minutes:10,increment:0,color:'random',rated:true,board:'8_bit',pieces:'classic',background:'standard',showCoords:true,lastMove:true,legalMoves:true,flipBoard:false,animations:true,animationStyle:'spring',sound:true,celebration:'confetti',reduceFlash:false,moveMode:'both'};
+const defaultPrefs = {minutes:10,increment:0,color:'random',rated:true,board:'8_bit',pieces:'classic',background:'standard',showCoords:true,lastMove:true,legalMoves:true,flipBoard:false,animations:true,animationStyle:'spring',sound:true,celebration:'confetti',reduceFlash:false,moveMode:'both',angled:false,angledSet:'deco',angledBoard:'wood-wood'};
 function loadPrefs(){try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('rook-preferences')||'{}')}}catch{return {...defaultPrefs}}}
 let prefs = loadPrefs();
 if(localStorage.getItem('rook-theme'))prefs.board=localStorage.getItem('rook-theme');
@@ -330,6 +331,7 @@ function premoveAllowed(){if(laserGame())return false;const side=playerColor();r
 function resetBoardMarkup(){annotationArrows=[];annotationSquares.clear();annotationDrag=null;}
 function squareCenter(square){
   if(!isBoardSquare(square))return null;
+  const iso=app.querySelector('#main-board[data-iso-board]');if(iso)return isoCenter(square,flip,iso.dataset.isoBoard);
   const file=square.charCodeAt(0)-97,rank=Number(square[1]);
   return {x:(flip?7-file:file)*100+50,y:(flip?rank-1:8-rank)*100+50};
 }
@@ -343,7 +345,7 @@ function arrowMarkup(from,to,color='#f1c343'){
 function renderBoardMarkup(){
   const svg=app.querySelector('#board-annotations');if(!svg)return;
   svg.innerHTML=[...annotationSquares].map(s=>{
-    const p=squareCenter(s);return p?`<rect x="${p.x-46}" y="${p.y-46}" width="92" height="92" rx="3" fill="#da4c4c" fill-opacity=".31" stroke="#d73c42" stroke-width="8" stroke-opacity=".89"/>`:'';
+    const p=squareCenter(s);if(p&&app.querySelector('#main-board[data-iso-board]'))return `<polygon points="${isoDiamond(p)}" fill="#da4c4c" fill-opacity=".31" stroke="#d73c42" stroke-width="5"/>`;return p?`<rect x="${p.x-46}" y="${p.y-46}" width="92" height="92" rx="3" fill="#da4c4c" fill-opacity=".31" stroke="#d73c42" stroke-width="8" stroke-opacity=".89"/>`:'';
   }).join('')+annotationArrows.map(a=>arrowMarkup(a.from,a.to)).join('')+
   (queuedPremove&&page==='game'?arrowMarkup(queuedPremove.from,queuedPremove.to,'#42c58f'):'')+
   (annotationDrag&&annotationDrag.to!==annotationDrag.from?arrowMarkup(annotationDrag.from,annotationDrag.to):'');
@@ -352,6 +354,7 @@ function squareAtPointer(event,board){
   const r=board.getBoundingClientRect();if(!r.width||!r.height)return null;
   const x=(event.clientX-r.left)/r.width,y=(event.clientY-r.top)/r.height;
   if(x<0||x>=1||y<0||y>=1)return null;
+  if(board.dataset.isoBoard)return isoSquareAt(x*ISO_W,y*ISO_H,flip,board.dataset.isoBoard);
   const f=Math.min(7,Math.floor(x*8)),row=Math.min(7,Math.floor(y*8));
   return String.fromCharCode(97+(flip?7-f:f))+(flip?row+1:8-row);
 }
@@ -755,6 +758,7 @@ const initialFen=new Chess().fen();
 function miniBoard(fen=initialFen,cls=''){return `<div class="board miniature textured-board ${cls}" ${boardAttr()} aria-hidden="true">${boardPieces(fen)}</div>`;}
 function getBoardState(){if(!analysis)return c;try{return new Chess(reviewIndex<0?initialFen:analysis[reviewIndex].fen)}catch{return c}}
 function boardView(interactive=true,preview=false){const fixed=fixedLegacyTheme();const boardGame=interactive?getBoardState():new Chess();const reviewMode=page==='review';const lastMove=!preview&&!analysis?c.history({verbose:true}).at(-1):null;const canMove=interactive&&!result()&&!analysis&&page!=='review'&&(mode!=='online'||!!playerColor());const dest=canMove&&selected&&prefs.legalMoves&&!premoveAllowed()?c.moves({square:selected,verbose:true}).map(m=>m.to):[];const checks=boardGame.isCheck()?boardGame.board().flat().find(p=>p&&p.type==='k'&&p.color===boardGame.turn())?.square:null;
+if(prefs.angled&&!fixed&&(!interactive||!laserGame()))return angledMarkup(boardGame,{board:prefs.angledBoard,set:prefs.angledSet,flip,selected,dest,last:prefs.lastMove?lastMove:null,check:checks,queued:page==='game'?queuedPremove:null,coords:prefs.showCoords,interactive:canMove,animate:prefs.animations&&!prefs.reduceFlash,id:'main-board',annotations:true});
 const html=Array.from({length:64},(_,i)=>{const j=flip?63-i:i,fi=j%8,row=Math.floor(j/8),rank=8-row,sq='abcdefgh'[fi]+rank,p=boardGame.get(sq),dark=(fi+row)%2===1,coordColor=dark?'on-dark':'on-light';return `<button type="button" class="square ${dark?'dark':'light'} ${selected===sq?'selected':''} ${queuedPremove&&page==='game'&&(sq===queuedPremove.from||sq===queuedPremove.to)?'premove-square':''} ${prefs.lastMove&&lastMove&&(lastMove.from===sq||lastMove.to===sq)?'last':''} ${checks===sq?'check-square':''} ${laserTargeting&&laserReady()&&p&&p.color!==playerColor()&&p.type!=='k'?'laser-target':''} ${dest.includes(sq)&&p?'capture-dest':''}" data-square="${sq}" aria-label="${sq}${p?' '+p.color+p.type:''}" ${!canMove?'tabindex="-1"':''}>${prefs.showCoords&&i%8===0?`<span class="rank ${coordColor}">${rank}</span>`:''}${prefs.showCoords&&i>=56?`<span class="file ${coordColor}">${sq[0]}</span>`:''}${p?(interactive&&laserPawnAt(sq)?`<img class="piece laser-pawn ${p.color}" data-piece="${sq}" src="/pieces/laser-pawn.svg" alt="Transformed pawn" draggable="${canMove}">`:pieceHTML(p,{square:sq,draggable:canMove,set:fixed?.pieces})):''}${dest.includes(sq)?'<span class="dot"></span>':''}</button>`;}).join('');return `<div class="board board-main textured-board ${boardGame.isCheck()?'board-check-alert':''}" ${boardAttr(fixed?.board)} id="main-board">${html}<svg id="board-annotations" class="board-annotations" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg></div>`;}
 async function clickSquare(s){
   if(puzzle&&page==='puzzles')return clickPuzzle(s);
@@ -1349,8 +1353,12 @@ function refreshAppearance(){
   fading.addEventListener('finish',()=>ghost.remove(),{once:true});
 }
 function toggleOption(id,title,desc,checked){return `<label class="setting-toggle"><span><strong>${title}</strong><small>${desc}</small></span><input class="switch" type="checkbox" data-pref="${id}" ${checked?'checked':''}><span class="switch-track"></span></label>`;}
+function angledSettings(){
+ const select=(key,label,choices)=>`<label class="set-input">${label}<select data-select-pref="${key}">${Object.entries(choices).map(([id,name])=>`<option value="${id}" ${prefs[key]===id?'selected':''}>${name}</option>`).join('')}</select></label>`;
+ return `<div class="angled-settings">${select('angledBoard','Board material',angledBoards)}${select('angledSet','Piece set',angledSets)}${angledMarkup(new Chess(),{board:prefs.angledBoard,set:prefs.angledSet,coords:false,interactive:false})}</div>`;
+}
 function settingsView(){const sections=[['board','Board & pieces','game'],['gameplay','Gameplay','play'],['interface','Interface','settings'],['sound','Sound & effects','volume'],['account','Account','profile']];let content='';
-if(settingsSection==='board')content=`<section><h2>Board & pieces</h2><p class="muted">Make every game feel like your own.</p><div class="appearance-tabs">${[['boards','Boards'],['pieces','Pieces'],['background','Background'],['presets','Presets']].map(([tab,name])=>`<button class="${appearanceTab===tab?'active':''}" data-appearance-tab="${tab}">${name}</button>`).join('')}</div><div class="appearance-layout"><div class="appearance-choices">${appearanceTab==='boards'?boardOptions():appearanceTab==='pieces'?pieceOptions():appearanceTab==='background'?bgOptions():presetOptions()}<div class="appearance-actions">${click('cancelAppearance','Cancel','subdued-btn')}${click('saveAppearance','Save','primary')}</div></div>${appearancePreview()}</div></section><hr><section><h3>Board visibility</h3>${toggleOption('showCoords','Show board coordinates','Display ranks and files around the board.',prefs.showCoords)}${toggleOption('lastMove','Highlight last move','Mark the squares from and to the latest move.',prefs.lastMove)}${toggleOption('legalMoves','Show legal moves','Guide your selections with subtle destination markers.',prefs.legalMoves)}</section>`;
+if(settingsSection==='board')content=`<section><h2>Board & pieces</h2><p class="muted">Make every game feel like your own.</p><div class="appearance-tabs">${[['boards','Boards'],['pieces','Pieces'],['background','Background'],['presets','Presets']].map(([tab,name])=>`<button class="${appearanceTab===tab?'active':''}" data-appearance-tab="${tab}">${name}</button>`).join('')}</div><div class="appearance-layout"><div class="appearance-choices">${appearanceTab==='boards'?boardOptions():appearanceTab==='pieces'?pieceOptions():appearanceTab==='background'?bgOptions():presetOptions()}<div class="appearance-actions">${click('cancelAppearance','Cancel','subdued-btn')}${click('saveAppearance','Save','primary')}</div></div>${appearancePreview()}</div></section><hr><section><h3>Angled board</h3>${toggleOption('angled','Angled board mode','Play standard chess with rotating 2D sprites.',prefs.angled)}${prefs.angled?angledSettings():''}</section><hr><section><h3>Board visibility</h3>${toggleOption('showCoords','Show board coordinates','Display ranks and files around the board.',prefs.showCoords)}${toggleOption('lastMove','Highlight last move','Mark the squares from and to the latest move.',prefs.lastMove)}${toggleOption('legalMoves','Show legal moves','Guide your selections with subtle destination markers.',prefs.legalMoves)}</section>`;
 if(settingsSection==='gameplay')content=`<section><h2>Gameplay</h2><p class="muted">Fine-tune the way you interact with the board.</p><label class="set-input">Move method<select data-select-pref="moveMode"><option value="both" ${prefs.moveMode==='both'?'selected':''}>Drag or click</option><option value="click" ${prefs.moveMode==='click'?'selected':''}>Click squares only</option><option value="drag" ${prefs.moveMode==='drag'?'selected':''}>Drag or click (touch fallback)</option></select></label>${toggleOption('flipBoard','Flip initial board orientation','Start local boards from Black’s viewpoint.',prefs.flipBoard)}${toggleOption('showCoords','Display board coordinates','Small file and rank letters inside squares.',prefs.showCoords)}<h3>Move demonstration</h3><div class="demo-board">${miniBoard()}</div></section>`;
 if(settingsSection==='interface')content=`<section><h2>Interface</h2><p class="muted">The club layout can flex to your preferences.</p>${toggleOption('animations','Interface animations','Use springy, softly bouncing transitions.',prefs.animations)}${toggleOption('reduceFlash','Reduce visual effects','Avoid highly decorative motion and flashes.',prefs.reduceFlash)}<h3>Motion feel</h3><div class="animation-choice">${[['soft','Soft & gentle'],['spring','Chewy spring'],['snappy','Snappy'],['elastic','Extra bouncy']].map(([id,label])=>`<button class="${prefs.animationStyle===id?'selected':''}" data-motion-style="${id}">${label}</button>`).join('')}</div><div class="spring-demo"><div class="spring-dot">♞</div><p>Hover the piece to preview the spring motion.</p></div></section>`;
 if(settingsSection==='sound')content=`<section><h2>Sound & effects</h2><p class="muted">Light feedback for important moments on the board.</p>${toggleOption('sound','Play move sounds','A soft synthesized click on every completed move.',prefs.sound)}${toggleOption('animations','Piece animations','Pieces glide into their squares.',prefs.animations)}<h3>Win celebration</h3><label class="set-input">Finish effect<select data-select-pref="celebration"><option value="confetti" ${prefs.celebration==='confetti'?'selected':''}>Confetti</option><option value="glow" ${prefs.celebration==='glow'?'selected':''}>Glow</option><option value="none" ${prefs.celebration==='none'?'selected':''}>No celebration</option></select></label><div class="effect-preview">♛ ${click('testSound',`${ico('volume',16)} Test move sound`,'subdued-btn')} ${click('testCelebration','Preview celebration','subdued-btn')}</div></section>`;
@@ -1424,7 +1432,7 @@ function restoreScroll(previous){
     window.scrollTo({top:previous.top,left:previous.left,behavior:'instant'});
   }
 }
-function render(){if(page==='game'&&mode==='bot'&&result()&&!botOutcomeAnnounced){botOutcomeAnnounced=true;const r=result();addBotSpeech(r==='draw'?'draw':r===(botSide==='w'?'white':'black')?'win':'lose');}if(page==='game')prepareGameEnd();const previousScroll=rememberScroll();const oldBotMessage=app.querySelector('[data-bot-message]')?.dataset.botMessage;const oldBoard=app.querySelector('#main-board'),oldPage=renderedPage,oldFen=lastRenderedFen,oldRects=new Map();if(oldBoard)oldBoard.querySelectorAll('[data-piece]').forEach(el=>oldRects.set(el.dataset.piece,el.getBoundingClientRect()));const me=getMe(),games=state?.games||[],mine=games.filter(g=>[g.white,g.black].includes(me?.name));let content='';
+function render(){if(page==='game'&&mode==='bot'&&result()&&!botOutcomeAnnounced){botOutcomeAnnounced=true;const r=result();addBotSpeech(r==='draw'?'draw':r===(botSide==='w'?'white':'black')?'win':'lose');}if(page==='game')prepareGameEnd();const previousScroll=rememberScroll();const oldBotMessage=app.querySelector('[data-bot-message]')?.dataset.botMessage;const oldBoard=app.querySelector('#main-board'),oldHeld=oldBoard?.querySelector('.iso-held [data-piece]')?.dataset.piece,oldPage=renderedPage,oldFen=lastRenderedFen,oldRects=new Map();if(oldBoard)oldBoard.querySelectorAll('[data-piece]').forEach(el=>oldRects.set(el.dataset.piece,el.getBoundingClientRect()));const me=getMe(),games=state?.games||[],mine=games.filter(g=>[g.white,g.black].includes(me?.name));let content='';
 if(page==='home')content=dashboard();
 else if(page==='play'||page==='online')content=boardLayout('preview');
 else if(page==='variants')content=customModes.includes(variantDetail)?customLibraryLayout():boardLayout('preview');
@@ -1450,6 +1458,7 @@ const newBubble=app.querySelector('[data-bot-message]');if(newBubble&&newBubble.
 renderedPage=page;lastRenderedFen=c.fen();restoreScroll(previousScroll);if(page==='spectate')updateWatchClocks();else if(page==='variant-room')updateCustomClocks();else updateClocks();renderBoardMarkup();refreshInvitationNotifications();
 if(pendingLaserFx?.length&&page==='game'){const effects=pendingLaserFx,room=gameId;pendingLaserFx=null;effects.forEach((effect,i)=>{if(i===0)playLaserEffect(effect);else setTimeout(()=>{if(gameId===room&&page==='game')playLaserEffect(effect);},i*760);});}
 if(page==='game'&&result()&&!gameEndUI.celebrationPlayed){gameEndUI.celebrationPlayed=true;if(resultPerspective().kind==='win')celebrate();}
+if(oldPage===page&&oldFen===lastRenderedFen&&oldHeld&&prefs.animations&&!prefs.reduceFlash&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){const lowered=app.querySelector(`#main-board[data-iso-board] .iso-piece-control:not(.iso-held) [data-piece="${oldHeld}"]`),prev=oldRects.get(oldHeld);if(lowered&&prev){const now=lowered.getBoundingClientRect();lowered.animate([{transform:`translateY(${prev.top-now.top}px)`},{transform:'translateY(0)'}],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'});}}
 if(oldPage===page&&oldFen!==lastRenderedFen&&!analysis&&prefs.animations&&!prefs.reduceFlash&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){const m=c.history({verbose:true}).at(-1),el=m&&app.querySelector(`[data-piece="${m.to}"]`),from=m&&oldRects.get(m.from);if(el&&from){const to=el.getBoundingClientRect();el.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(1.04)`},{transform:'translate(0,0) scale(1)'}],{duration:prefs.animationStyle==='snappy'?170:prefs.animationStyle==='soft'?360:prefs.animationStyle==='elastic'?530:330,easing:prefs.animationStyle==='soft'?'cubic-bezier(.2,.6,.2,1)':'cubic-bezier(.16,1.35,.4,1)'});}}
 }
 
@@ -1541,7 +1550,7 @@ app.addEventListener('pointerdown',event=>{
   const board=event.target.closest('#main-board');if(!board||page!=='game')return;
   if(event.button===0){if(annotationArrows.length||annotationSquares.size){annotationArrows=[];annotationSquares.clear();renderBoardMarkup();}return;}
   if(event.button!==2||result()||analysis)return;
-  const from=squareAtPointer(event,board);if(!from)return;
+  const from=(board.dataset.isoBoard?event.target.closest('[data-square]')?.dataset.square:null)||squareAtPointer(event,board);if(!from)return;
   event.preventDefault();annotationDrag={from,to:from,id:event.pointerId};
   try{board.setPointerCapture(event.pointerId);}catch{}
 },true);
@@ -1596,6 +1605,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)laserShortc
 window.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&laserTargeting){laserTargeting=false;selected=null;render();return;}
   if(event.key==='Escape'&&page==='game'&&result()&&!gameEndUI.dismissed){gameEndUI.dismissed=true;render();return;}
+  if(event.key==='Escape'&&page==='game'&&selected&&prefs.angled){selected=null;render();return;}
   if(event.key==='Escape'&&(annotationArrows.length||annotationSquares.size)){
     resetBoardMarkup();renderBoardMarkup();
   }
