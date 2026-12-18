@@ -1038,10 +1038,10 @@ html,body{max-width:100%;overflow-x:clip}
 .friend-challenge-pane .variant-options{max-width:100%;min-width:0;overflow-x:hidden}
 
 /* Optional angled view — real sprite frames, independent of the chess rules. */
-.iso-board{position:relative;display:block;width:100%;aspect-ratio:1024/720;isolation:isolate;overflow:visible;container-type:inline-size;user-select:none;touch-action:manipulation}
-.board-shell:has(>.iso-board){aspect-ratio:1024/720}
-.iso-art{position:absolute;left:0;top:18.0556%;width:100%;height:77.7778%;object-fit:fill;pointer-events:none;filter:drop-shadow(0 12px 15px #0005)}
-.iso-board .iso-square{position:absolute;width:12.5%;height:8.8889%;padding:0;border:0;border-radius:0;background:transparent;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);transform:translate(-50%,-50%);display:grid;place-items:center;z-index:1;box-shadow:none;transition:background-color .12s;filter:none;cursor:pointer}
+.iso-board{position:relative;display:block;width:100%;aspect-ratio:var(--iso-ratio,1024/650);isolation:isolate;overflow:visible;container-type:inline-size;user-select:none;touch-action:manipulation}
+.board-shell:has(>.iso-board){aspect-ratio:auto}
+.iso-art{position:absolute;left:0;top:var(--iso-art-top);width:100%;height:var(--iso-art-height);object-fit:fill;pointer-events:none;filter:drop-shadow(0 12px 15px #0005)}
+.iso-board .iso-square{position:absolute;width:12.5%;height:var(--iso-tile-height);padding:0;border:0;border-radius:0;background:transparent;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);transform:translate(-50%,-50%);display:grid;place-items:center;z-index:1;box-shadow:none;transition:background-color .12s;filter:none;cursor:pointer}
 .iso-board .iso-square:hover:not(:disabled),.iso-board .iso-square:focus-visible{background:#ffffff35;transform:translate(-50%,-50%);filter:none}
 .iso-board .iso-square.iso-last{background:#f8db5970}
 .iso-board .iso-square.iso-selected{background:#ffe46a99}
@@ -1061,7 +1061,7 @@ html,body{max-width:100%;overflow-x:clip}
 @keyframes iso-lift{from{transform:translateY(0)}to{transform:translateY(-25%)}}
 @keyframes iso-spin{from{background-position-x:0%}to{background-position-x:100%}}
 .iso-board .iso-sprite.dragging{opacity:.45}
-.iso-coord{position:absolute;transform:translate(-50%,-50%);z-index:2;color:#fff;font-size:clamp(7px,1.65cqw,13px);font-weight:750;text-shadow:0 1px 3px #000,0 0 3px #000;pointer-events:none}
+.iso-coord{position:absolute;transform:translate(-50%,-50%);z-index:2;color:#fff;font-size:clamp(7px,1.65cqw,17px);font-weight:750;text-shadow:0 1px 3px #000,0 0 3px #000;pointer-events:none}
 .iso-board .iso-annotations{z-index:100}
 .angled-settings{display:grid;gap:10px;margin-top:12px}
 .angled-settings .set-input{display:grid;gap:5px}
@@ -1071,3 +1071,24 @@ html,body{max-width:100%;overflow-x:clip}
 .iso-board .iso-piece-control{pointer-events:none}
 .iso-board .iso-piece-control .iso-sprite{pointer-events:auto;clip-path:polygon(25% 0,75% 0,86% 100%,14% 100%)}
 .iso-board .iso-piece-control:disabled .iso-sprite{pointer-events:none}
+
+
+/* Let the wide isometric board use the window, not the old 780px square-board cap.
+   The width is limited by available vertical space and reserves a usable control panel. */
+@media(min-width:1100px){
+  main:has(.play-grid > .game-main > .board-shell > .iso-board){
+    --angled-panel:clamp(265px,18vw,330px);
+    --angled-gap:clamp(16px,1.25vw,24px);
+    --angled-board-fit:clamp(600px,calc((100dvh - 225px) * 1.5754),1800px);
+    --angled-layout-fit:calc(var(--angled-board-fit) + var(--angled-panel) + var(--angled-gap));
+    padding-inline:clamp(22px,2vw,38px);
+  }
+  main:has(.play-grid > .game-main > .board-shell > .iso-board) > .page-content,
+  main:has(.play-grid > .game-main > .board-shell > .iso-board) > .page-header{
+    width:100%;max-width:var(--angled-layout-fit);
+  }
+  .play-grid:has(> .game-main > .board-shell > .iso-board){
+    grid-template-columns:minmax(0,1fr) var(--angled-panel);
+    max-width:var(--angled-layout-fit);gap:var(--angled-gap);
+  }
+}
