@@ -1,7 +1,7 @@
 // The user-supplied Rookhouse Originals pack (2D artwork).
 export const DEFAULT_PIECES='rook_classic';
 export const DEFAULT_BOARD='nightfern';
-export const pieceSets=["rook_classic","rook_normal","rook_normal_thick","rook_normal_thick_blue","rook_normal_thick_cream","rook_flat","rook_alien","rook_bold","rook_cute","rook_emerald","rook_ghost","rook_glass","rook_gold","rook_heavy","rook_heavy_rim","rook_line","rook_lowpoly","rook_marble","rook_metal","rook_minimal","rook_mono","rook_neon","rook_ocean","rook_paper","rook_pastel","rook_pixel","rook_plastic","rook_robot","rook_ruby","rook_stone","rook_sunset","rook_wire","rook_wood"];
+export const pieceSets=["rook_classic","rook_normal","rook_normal_thick","rook_normal_thick_blue","rook_normal_thick_cream","rook_basic","rook_basic_blue","rook_basic_brown","rook_flat","rook_alien","rook_bold","rook_cute","rook_emerald","rook_ghost","rook_glass","rook_gold","rook_heavy","rook_heavy_rim","rook_line","rook_lowpoly","rook_marble","rook_metal","rook_minimal","rook_mono","rook_neon","rook_ocean","rook_paper","rook_pastel","rook_pixel","rook_plastic","rook_robot","rook_ruby","rook_stone","rook_sunset","rook_wire","rook_wood","rook_aurora","rook_chrome","rook_contour","rook_copper","rook_dusk","rook_etch","rook_flute","rook_goldleaf","rook_pearl","rook_scroll"];
 export const boardThemes=["nightfern","mint","walnut","sandstone","jade","obsidian","charcoal","cocoa","concrete_orange","coral","ember","graphite","ice","lavender","lime","midnight","neon_grid","ocean","peach","pixel_forest","plum","rose","rosewood","sandink","sepia","sky","slate","terracotta"];
 const rasterSets=new Set(["rook_glass","rook_marble","rook_metal","rook_pixel","rook_plastic","rook_stone","rook_wood"]);
 
@@ -22,6 +22,9 @@ export const appearancePresets=[
   ["normal-thick","mint","rook_normal_thick","standard"],
   ["normal-thick-blue","sky","rook_normal_thick_blue","standard"],
   ["normal-thick-cream","walnut","rook_normal_thick_cream","wood"],
+  ["basic","sandink","rook_basic","standard"],
+  ["basic-blue","sky","rook_basic_blue","standard"],
+  ["basic-brown","cocoa","rook_basic_brown","standard"],
   ["flat","slate","rook_flat","standard"],
   ["alien","neon_grid","rook_alien","midnight"],
   ["bold","jade","rook_bold","standard"],
@@ -49,5 +52,15 @@ export const appearancePresets=[
   ["stone","sandstone","rook_stone","standard"],
   ["sunset","terracotta","rook_sunset","standard"],
   ["wire","obsidian","rook_wire","midnight"],
-  ["wood","walnut","rook_wood","wood"]
+  ["wood","walnut","rook_wood","wood"],
+  ["aurora","midnight","rook_aurora","midnight"],
+  ["chrome","graphite","rook_chrome","standard"],
+  ["contour","slate","rook_contour","standard"],
+  ["copper","cocoa","rook_copper","wood"],
+  ["dusk","plum","rook_dusk","midnight"],
+  ["etch","sandink","rook_etch","standard"],
+  ["flute","jade","rook_flute","standard"],
+  ["goldleaf","obsidian","rook_goldleaf","midnight"],
+  ["pearl","ocean","rook_pearl","standard"],
+  ["scroll","sepia","rook_scroll","standard"]
 ];
