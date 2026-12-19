@@ -4,7 +4,7 @@ A chess-club web app for Vercel, redesigned with an original, compact dark inter
 
 ## Original chess artwork
 
-- The supplied Rookhouse Originals pack replaces the previous 2D piece collection with **33** complete styles (SVG or PNG).
+- The supplied Rookhouse Originals packs replace the previous 2D piece collection with **46** complete styles (SVG or PNG).
 - **28** original board textures from the same pack are supplied in WebP.
 - Settings → Board & Pieces → Boards or Pieces now displays the real supplied images, not simulated styles. Board and piece selections apply to gameplay, previews, puzzles, promotion, review, and mini boards.
 - Existing stored preferences are migrated when possible; original online chess backend and Supabase database schema were not changed.
@@ -16,7 +16,7 @@ A chess-club web app for Vercel, redesigned with an original, compact dark inter
 - **Spring animations:** overshooting page entrances, pressable buttons, smooth chess piece slides (including online moves), dialog bounce, settings-panel transitions, and optional celebration effects.
 - **Club homepage:** featured header, quick time controls, mini-board cards, recent games, rating snapshot, and friends.
 - **Profile:** overview, Elo, results, game list, stats and friends (all from actual club data).
-- **Settings:** 28 board textures, 33 piece sets, backgrounds, coordinated presets, coordinates, last move, legal-move highlights, custom motion feel, move sounds and toggles. Preferences are saved on this device.
+- **Settings:** 28 board textures, 46 piece sets, backgrounds, coordinated presets, coordinates, last move, legal-move highlights, custom motion feel, move sounds and toggles. Preferences are saved on this device.
 - **Separate login and signup screens**, a mobile-friendly responsive layout, and a simple original mate-in-one tactical exercise.
 - **Challenge clock options:** backend accepts custom 1–60 minute time controls, with 0–30 seconds increment.
 - **No database migration.** Existing Supabase games, accounts, ratings and secrets remain compatible.

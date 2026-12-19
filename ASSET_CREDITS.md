@@ -2,8 +2,10 @@
 
 ## Original 2D chess artwork
 
-The 33 complete piece themes and 28 board textures in the user-supplied
-`rookhouse-originals (1).zip` replace the earlier 2D board and piece collections.
+The user-supplied Rookhouse Originals packs provide 46 complete piece themes
+and 28 board textures, replacing the earlier 2D collections. The 13 additional
+piece themes from `rookhouse-originals.zip` retain the supplied SVG artwork
+and license notes; existing themes and board textures are unchanged.
 
 - Piece themes: `public/pieces/rook_*/` (the supplied SVG where available, otherwise the supplied PNG).
 - Board textures: `public/boards/*.webp` (the supplied WebP files).
