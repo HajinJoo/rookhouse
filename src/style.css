@@ -1519,3 +1519,21 @@ html,body{max-width:100%;overflow-x:clip}
 @media(max-width:350px){
   .mobile-focused-match .clock{font-size:20px;min-width:68px}
 }
+
+/* Mobile variants use document scrolling, not a nested desktop list scroller.
+   A full-height overflow:auto pane with overscroll containment traps touch
+   gestures even when the pane itself has no remaining scroll distance. */
+@media(max-width:850px){
+  body[data-page="variants"] .variant-library{overflow:clip}
+  body[data-page="variants"] .variant-library>.panel-inset,
+  body[data-page="variants"] .variant-library .variant-catalog{
+    max-height:none;
+    overflow:visible;
+    overscroll-behavior:auto;
+    touch-action:pan-y pinch-zoom;
+  }
+  body[data-page="variants"] .variant-detail{
+    scroll-margin-top:12px;
+    scroll-margin-bottom:calc(var(--mobile-dock-space,0px) + 12px);
+  }
+}
