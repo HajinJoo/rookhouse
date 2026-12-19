@@ -7,6 +7,7 @@ import { tournamentAction, advanceTournaments } from '../src/tournament.js';
 import { variantRoomAction, tickVariantRoom } from '../src/variant-rooms.js';
 import { migrateFriendRequests, friendRequestAction, visibleFriendRequests } from '../src/friend-requests.js';
 import { randomBytes, scryptSync } from 'node:crypto';
+import { drawActions, applyDrawAction, clearDrawOfferOnMove } from '../src/draw-offers.js';
 
 // The server is authoritative for matches, turns, clocks and Elo.
 // All state is stored in the existing club_state JSON row; no SQL migration is needed.
@@ -83,6 +84,7 @@ function laserAction(state,game,side,action,target,position){
   game[side+'Ms']=Math.max(0,game[side+'Ms']-(now-game.updated))+game.increment*1000;
   game.updated=now;game.fen=next.fen();
   game.moves.push('⚡'+own.first+'x'+target);
+  clearDrawOfferOnMove(game,game[side]);
   recordLaserEffect(game,{id:id(),kind:'fire',ply:game.moves.length,from:own.first,to:target,color,victim:victim.type,victimColor:victim.color,at:now});
   if(next.isCheckmate())finish(state,game,side);
   else if(next.isDraw())finish(state,game,'draw');
@@ -90,6 +92,7 @@ function laserAction(state,game,side,action,target,position){
 function finish(state, game, result) {
   if (game.result) return;
   game.result = result;
+  delete game.drawOffer;
   if (game.rated) {
     const white = state.users[game.white], black = state.users[game.black];
     const score = result === 'white' ? 1 : result === 'black' ? 0 : .5;
@@ -118,7 +121,7 @@ export default async function handler(req, res) {
 
   const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   try {
-    const { action, token, name, password, target, game, move, settings, challenge, tournament, variantRoom, botWatch, friendRequest } = req.body || {};
+    const { action, token, name, password, target, game, move, settings, challenge, tournament, variantRoom, botWatch, friendRequest, drawOffer } = req.body || {};
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data: row, error } = await db.from('club_state').select('*').eq('id', 1).single();
       if (error) throw error;
@@ -210,12 +213,20 @@ export default async function handler(req, res) {
             };
             reply.game = gameId;
           }
-        } else if (action === 'move' || action === 'resign' || action === 'laser_transform' || action === 'laser_fire') {
+        } else if (action === 'move' || action === 'resign' || action === 'laser_transform' || action === 'laser_fire' || drawActions.includes(action)) {
           if (!match || ![match.white, match.black].includes(me.name)) fail('Not your game');
           tick(state, match);
           if (!match.result) {
             const side = match.white === me.name ? 'white' : 'black';
             if (action === 'resign') finish(state, match, side === 'white' ? 'black' : 'white');
+            else if(drawActions.includes(action)){
+              if(applyDrawAction(match,me.name,action,drawOffer,id)){
+                const turn=match.moves.length%2?'black':'white',now=Date.now();
+                match[turn+'Ms']=Math.max(0,match[turn+'Ms']-(now-match.updated));
+                match.updated=now;
+                finish(state,match,'draw');
+              }
+            }
             else if(action==='laser_transform'||action==='laser_fire')laserAction(state,match,side,action,target,chessFor(match));
             else {
               if ((match.moves.length % 2 ? 'black' : 'white') !== side) fail('Not your turn');
@@ -223,6 +234,7 @@ export default async function handler(req, res) {
               const played = position.move(move);
               match[side + 'Ms'] = Math.max(0, match[side + 'Ms'] - (Date.now() - match.updated)) + match.increment * 1000;
               match.moves.push(played.san);
+              clearDrawOfferOnMove(match,me.name);
               if(match.variant==='laser'){trackLaserPawn(match,played);match.fen=position.fen();}
               match.updated = Date.now();
               const outcome=modeOutcome(normalizeVariant(match.variant),position);
