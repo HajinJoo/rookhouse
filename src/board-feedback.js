@@ -45,7 +45,7 @@ const pieceAt = (board, square, custom) => square == null ? null : board?.queryS
   custom ? `[data-custom-square="${square}"] .custom-piece` : `[data-piece="${square}"]`);
 const moving = new WeakMap();
 const landings = new WeakMap();
-const ease = 'cubic-bezier(.2,.78,.25,1)';
+const ease = 'cubic-bezier(.24,.55,.32,1)';
 const seatColors = ['#dc7069','#78aef2','#e6c35f','#81c98f'];
 
 export function clonePieceVisual(piece, rect=piece.getBoundingClientRect()) {
@@ -133,7 +133,7 @@ function capturedVisual(board,piece) {
   const ghost=clonePieceVisual(piece,rect);
   return {ghost,rect};
 }
-function showCapture(board,capture) {
+function showCapture(board,capture,delay) {
   if(!capture)return;
   const {ghost,rect}=capture, p=boardCoords(board,rect);
   ghost.classList.add('board-capture-ghost');
@@ -141,22 +141,32 @@ function showCapture(board,capture) {
   board.append(ghost);
   const animation=ghost.animate([
     {transform:'translate(0,0) rotate(0deg)',opacity:1},
-    {transform:'translate(-4px,-1px) rotate(-5deg)',opacity:1,offset:.15},
-    {transform:'translate(4px,-3px) rotate(5deg)',opacity:.95,offset:.30},
-    {transform:'translate(-2px,-6px) rotate(-3deg)',opacity:.85,offset:.44},
-    {transform:`translate(0,-${Math.min(24,p.height*.28)}px) rotate(0deg) scale(.88)`,opacity:0}
-  ],{duration:210,easing:'ease-out',fill:'forwards'});
+    {transform:'translate(-3%,-2%) rotate(-3deg)',opacity:.97,offset:.18},
+    {transform:'translate(3%,-6%) rotate(3deg)',opacity:.78,offset:.36},
+    {transform:'translate(0,-28%) rotate(0deg) scale(.88)',opacity:0}
+  ],{delay,duration:145,easing:'ease-out',fill:'both'});
   animation.finished.catch(()=>{}).finally(()=>ghost.remove());
 }
-function glide(piece, origin, duration, board, trail=false, color) {
+// Distances are relative to the piece so timing is stable across screen sizes.
+export function moveTiming(origin,target,base,dragged){
+  if(dragged)return Math.round(base*.46);
+  if(!origin||!target?.width)return base;
+  const distance=Math.hypot(origin.left-target.left,origin.top-target.top)/target.width;
+  return Math.round(base*Math.min(1,.56+.085*distance));
+}
+export function glideFrames(origin,target,dragged){
+  if(!origin)return [{opacity:.48,scale:.86},{opacity:1,scale:1}];
+  const dx=origin.left-target.left+(origin.width-target.width)/2;
+  const dy=origin.top-target.top+(origin.height-target.height)/2;
+  const scale=dragged&&target.width?origin.width/target.width:1;
+  return [{translate:`${dx}px ${dy}px`,scale,zIndex:5},{translate:'0px 0px',scale:1,zIndex:5}];
+}
+function glide(piece, origin, duration, board, trail=false, color, dragged=false) {
   if (!piece) return;
   moving.get(piece)?.cancel();
   const target = piece.getBoundingClientRect();
   if(trail)moveTrail(board,piece,origin,target,duration,color);
-  const frames = origin ? [
-    {translate: `${origin.left-target.left}px ${origin.top-target.top}px`},
-    {translate: '0px 0px'}
-  ] : [{opacity: .48, scale: .86}, {opacity: 1, scale: 1}];
+  const frames=glideFrames(origin,target,dragged);
   moving.set(piece, piece.animate(frames, {duration, easing:ease}));
 }
 
@@ -172,8 +182,12 @@ export function prepareBoardEffect(root, before, after, {animate, sound, duratio
   const origins = originPieces.map(piece=>piece?.getBoundingClientRect());
   const colors = originPieces.map(piece=>piece?trailColor(piece):null);
   const landing=board&&landings.get(board);
+  let dragged=false;
   if(move&&landing){
-    if(origins.length&&landing.from===move.from&&landing.to===move.to&&landing.expires>performance.now())origins[0]=landing.rect;
+    if(origins.length&&landing.from===move.from&&landing.to===move.to&&landing.expires>performance.now()){
+      origins[0]=landing.rect;
+      dragged=true;
+    }
     landings.delete(board);
   }
   let capture=null;
@@ -194,9 +208,14 @@ export function prepareBoardEffect(root, before, after, {animate, sound, duratio
   return (laserEffect) => {
     const nextBoard = root.querySelector(after.selector);
     if (animate && nextBoard) {
-      if(capture)showCapture(nextBoard,capture);
       if (move && origins.length && (origins[0] || move.from == null)) {
-        transfers.forEach(({to}, index) => glide(pieceAt(nextBoard, to, after.custom), origins[index], duration,nextBoard,true,colors[index]));
+        const pieces=transfers.map(({to})=>pieceAt(nextBoard,to,after.custom));
+        const ms=moveTiming(origins[0],pieces[0]?.getBoundingClientRect(),duration,dragged);
+        if(capture)showCapture(nextBoard,capture,dragged?0:Math.round(ms*.44));
+        pieces.forEach((piece,index)=>{
+          const released=dragged&&index===0;
+          glide(piece,origins[index],ms,nextBoard,!released,colors[index],released);
+        });
       }
       if (selectionChanged && !move && previousSelection != null) {
         const piece = lift && pieceAt(nextBoard, previousSelection, false);
