@@ -11,12 +11,14 @@ import { seatCount, boardSeat, roomTeam, newVariantRoom, startVariantRoom, remai
 import { angledSets, angledBoards, angledMarkup, isoCenter, isoSquareAt, isoDiamond, ISO_W, ISO_H } from './angled-board.js';
 import { renderMarkup } from './render-markup.js';
 import { playBoardCue, prepareBoardEffect, unlockBoardAudio, rememberDragLanding } from './board-feedback.js';
+import {mateMarkup} from './checkmate.js';
 import { installPieceDrag, setSelectionOrigin, flashInvalidDrop } from './board-interaction.js';
 import { DEFAULT_PIECES, DEFAULT_BOARD, pieceSets, boardThemes, appearancePresets, pieceAsset, boardAsset, niceName, normalizePieces, normalizeBoard } from './appearance.js';
 import { findFriendMatches } from './friend-search.js';
 import { LEARNING_UNITS, learningPath, checkpointIndices, variationCount } from './learning-path.js';
 import { LESSONS, getLesson, lessonPosition, nextLessonMove, commonLessonPrefix, predictionPoints, describeExplorationMove } from './lessons.js';
 import './style.css';
+import './checkmate.css';
 
 /* ROOKHOUSE • Original interface, inspired by modern chess-club dashboards. */
 const app = document.querySelector('#app');
@@ -441,15 +443,47 @@ async function makeEndReport(run,key,moves,side){
 function prepareGameEnd(){
   if(page!=='game'||!result()||(mode==='online'&&!playerColor()))return;
   const key=gameEndKey();if(gameEndUI.key===key)return;
-  const run=++gameEndRun,moves=c.history(),side=resultPerspective().side;
-  gameEndUI={key,dismissed:false,expanded:false,progress:0,phase:'running',summary:null,celebrationPlayed:false};
+  const run=++gameEndRun;
+  const mate=result()===(c.turn()==='w'?'black':'white')&&c.isCheckmate();
+  const previous=boardPresentations.get(`game:${mode}:${gameId||matchSerial}`);
+  const revealing=mate&&motionEnabled()&&!!previous&&!previous.result;
+  gameEndUI={key,mate,revealing,dismissed:false,expanded:false,progress:0,phase:'running',summary:null,celebrationPlayed:false};
+  if(revealing){
+    // Normally the two seals finish together. Also handle interrupted CSS animations.
+    setTimeout(()=>finishMateReveal(run),2350);
+    return;
+  }
+  startEndReport(run,key,c.history(),resultPerspective().side);
+}
+function finishMateReveal(run){
+  if(run!==gameEndRun||!gameEndUI.revealing)return;
+  gameEndUI.revealing=false;
+  startEndReport(run,gameEndUI.key,c.history(),resultPerspective().side);
+  if(page==='game'&&result())render();
+}
+app.addEventListener('animationend',event=>{
+  if(event.animationName==='mate-seal-in'&&event.target.closest('.game-main .defeated')&&page==='game'){
+    const run=gameEndRun;
+    requestAnimationFrame(()=>finishMateReveal(run));
+  }
+});
+function startEndReport(run,key,moves,side){
   if(activeVariant()!=='standard'){gameEndUI.phase='error';gameEndUI.message='Standard move-quality review is unavailable for '+variantName(activeVariant())+'.';return;}
   if(!moves.length){gameEndUI.phase='done';gameEndUI.summary={counts:{},included:0,scope:'Your moves',rows:[]};return;}
-  setTimeout(()=>void makeEndReport(run,key,moves,side),110);
+  setTimeout(()=>void makeEndReport(run,key,moves,side),gameEndUI.mate?400:110);
+}
+function gameMateOverlay(){
+  if(page!=='game'||!gameEndUI.mate||!result())return '';
+  const angled=prefs.angled&&!fixedLegacyTheme()&&!laserGame()?prefs.angledBoard:null;
+  return mateMarkup(c,flip,angled,gameEndUI.revealing);
 }
 function gameEndDialog(){
-  if(page!=='game'||!result()||gameEndUI.dismissed||(mode==='online'&&!playerColor()))return '';
+  if(page!=='game'||!result()||gameEndUI.dismissed||gameEndUI.revealing||(mode==='online'&&!playerColor()))return '';
   const r=result(),p=resultPerspective(),g=current();
+  if(gameEndUI.mate){
+    const opponent=mode==='bot'?activeBot.name:mode==='online'?g?.[p.side==='w'?'black':'white']:null;
+    if(opponent)p.headline=p.kind==='win'?`You beat ${esc(opponent)}!`:`${esc(opponent)} wins`;
+  }
   const score=r==='draw'?'½ – ½':r==='white'?'1 – 0':'0 – 1';
   const delta=mode==='online'&&g?.rated&&typeof g.delta==='number'&&p.side?g.delta*(p.side==='w'?1:-1):null;
   const stats=[['brilliant','Brilliant candidates','!!'],['excellent','Excellent / best','★'],['good','Good','✓'],['mistake','Mistakes','?'],['blunder','Blunders','??']];
@@ -461,12 +495,12 @@ function gameEndDialog(){
     const rows=gameEndUI.summary.rows||[];
     const friendlyGrade={Best:'Excellent',Good:'Good',Inaccuracy:'Inaccuracy',Mistake:'Mistake',Blunder:'Blunder','Brilliant candidate':'Brilliant candidate'};
     const gradeClass={Best:'excellent',Good:'good',Inaccuracy:'inaccuracy',Mistake:'mistake',Blunder:'blunder','Brilliant candidate':'brilliant'};
-    const movesExpanded=rows.length?`<div class="end-move-review"><button type="button" class="end-more-toggle" data-do="toggleEndMoves" aria-controls="end-all-moves" aria-expanded="${gameEndUI.expanded}"><span>${ico('history',15)} ${gameEndUI.expanded?'Hide moves':'More · Show all moves'} <small>(${rows.length})</small></span>${ico('chevron',15)}</button>${gameEndUI.expanded?`<div class="end-move-list" id="end-all-moves" data-scroll-region="game-end-moves" role="list" aria-label="Your move-by-move review">${rows.map(row=>`<div class="end-move-entry" role="listitem"><span class="end-move-san"><small>${row.number}${row.color==='white'?'.':'…'}</small>${esc(row.san)}</span><div class="end-move-grade"><strong class="grade ${gradeClass[row.label]||'good'}">${esc(friendlyGrade[row.label]||row.label)}</strong>${row.best&&row.best!==row.san?`<small>Best: ${esc(row.best)}</small>`:''}</div></div>`).join('')}</div>`:''}</div></div>`:'';
+    const movesExpanded=rows.length?`<div class="end-move-review"><button type="button" class="end-more-toggle" data-do="toggleEndMoves" aria-controls="end-all-moves" aria-expanded="${gameEndUI.expanded}"><span>${ico('history',15)} ${gameEndUI.expanded?'Hide moves':'More · Show all moves'} <small>(${rows.length})</small></span>${ico('chevron',15)}</button>${gameEndUI.expanded?`<div class="end-move-list" id="end-all-moves" data-scroll-region="game-end-moves" role="list" aria-label="Your move-by-move review">${rows.map(row=>`<div class="end-move-entry" role="listitem"><span class="end-move-san"><small>${row.number}${row.color==='white'?'.':'…'}</small>${esc(row.san)}</span><div class="end-move-grade"><strong class="grade ${gradeClass[row.label]||'good'}">${esc(friendlyGrade[row.label]||row.label)}</strong>${row.best&&row.best!==row.san?`<small>Best: ${esc(row.best)}</small>`:''}</div></div>`).join('')}</div>`:''}</div>`:'';
     report=`<div class="end-review-head"><span>Quick move review</span><small>${esc(scope)} · ${included} moves</small></div>`+
       (nonzero.length?`<div class="end-stats">${nonzero.map(([id,label,symbol])=>`<div class="end-stat ${id}"><span>${symbol}</span><strong>${counts[id]}</strong><small>${label}</small></div>`).join('')}</div>`:`<p class="end-report-empty">${included?'No standout classifications in this game.':'No moves to analyze.'}</p>`)+
       movesExpanded+'<p class="end-note">Lightweight estimates, not Stockfish analysis.</p>';
   }
-  return `<div class="board-result-screen ${p.kind}" data-render-key="result:${esc(gameEndUI.key)}" role="dialog" aria-modal="true" aria-labelledby="end-title"><section class="result-dialog ${p.kind}"><button type="button" class="result-close" data-do="dismissGameEnd" aria-label="Close game result">${ico('close',17)}</button><div class="result-symbol">${p.kind==='win'?ico('trophy',31):p.kind==='loss'?ico('game',31):ico('medal',31)}</div><p class="end-eyebrow">MATCH FINISHED</p><h2 id="end-title">${p.headline}</h2><div class="result-score">${score}</div>${delta===null?'':`<p class="result-rating">${delta>=0?'+':''}${delta} Elo</p>`}${report}<div class="end-buttons"><button type="button" class="primary" data-do="review" ${c.history().length&&activeVariant()==='standard'?'':'disabled'}>${ico('chart',17)} Full game review</button><button type="button" class="subdued-btn" data-do="dismissGameEnd">View board</button></div></section></div>`;
+  return `<div class="board-result-screen ${p.kind}" data-render-key="result:${esc(gameEndUI.key)}" role="dialog" aria-modal="true" aria-labelledby="end-title"><section class="result-dialog ${p.kind}"><button type="button" class="result-close" data-do="dismissGameEnd" aria-label="Close game result">${ico('close',17)}</button><div class="result-symbol">${p.kind==='win'?ico('trophy',31):p.kind==='loss'?ico('game',31):ico('medal',31)}</div><p class="end-eyebrow">${gameEndUI.mate?'CHECKMATE':'MATCH FINISHED'}</p><h2 id="end-title">${p.headline}</h2><div class="result-score">${score}</div>${delta===null?'':`<p class="result-rating">${delta>=0?'+':''}${delta} Elo</p>`}${report}<div class="end-buttons"><button type="button" class="primary" data-do="review" ${c.history().length&&activeVariant()==='standard'?'':'disabled'}>${ico('chart',17)} Full game review</button><button type="button" class="subdued-btn" data-do="dismissGameEnd">View board</button></div></section></div>`;
 }
 function sync(){const g=current();if(!g)return;
 if(g.variant==='laser'){
@@ -1229,7 +1263,7 @@ function watchBoard(w,position){
   const j=watchFlip?63-i:i,x=j%8,y=Math.floor(j/8),sq='abcdefgh'[x]+(8-y),p=position.get(sq),dark=(x+y)%2===1;
   return `<div class="square ${dark?'dark':'light'} ${w.last&&(sq===w.last.from||sq===w.last.to)?'last':''} ${check===sq?'check-square':''}" data-watch-square="${sq}">${i%8===0?`<span class="rank ${dark?'on-dark':'on-light'}">${8-y}</span>`:''}${i>=56?`<span class="file ${dark?'on-dark':'on-light'}">${sq[0]}</span>`:''}${p?(w.laser?.some(l=>l.square===sq&&l.color===p.color)?`<img class="piece laser-pawn ${p.color}" data-piece="${sq}" draggable="false" src="/pieces/laser-pawn.svg" alt="Transformed pawn">`:pieceHTML(p,{square:sq,set:fixed?.pieces})):''}</div>`;
  }).join('');
- return `<div class="board-shell watch-board-shell"><div class="board board-main textured-board ${check?'board-check-alert':''}" id="watch-board" ${boardAttr(fixed?.board)} aria-label="Read-only live chessboard">${cells}</div></div>`;
+ return `<div class="board-shell watch-board-shell"><div class="board board-main textured-board ${check?'board-check-alert':''}" id="watch-board" ${boardAttr(fixed?.board)} aria-label="Read-only live chessboard">${cells}</div>${w.result&&w.result!=='draw'&&position.isCheckmate()?mateMarkup(position,watchFlip,null,motionEnabled()):''}</div>`;
 }
 function watchView(){
  if(!getMe())return gate('Watch a friend','Sign in to spectate games shared by friends.');
@@ -1349,7 +1383,7 @@ async function handleDrawAction(request){
   }
   localDrawOffer=null;clearTimeout(botTimer);queuedPremove=null;promotionMoves=null;selected=null;localResult='draw';render();
 }
-function boardLayout(kind='game'){if(mode==='online'&&!current()&&kind!=='preview'&&page==='game')return roomGate('game');const preview=kind!=='game'&&kind!=='review';const focus=kind==='game'&&isFocusedMatch();return `<div class="play-grid ${preview?'mobile-play-preview':focus?'mobile-focused-match':''}"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('game',15)} ${preview?(page==='variants'?'CHESS VARIANTS':variantName(chosenVariant).toUpperCase()):page==='review'?'ANALYSIS BOARD':variantName(activeVariant()).toUpperCase()}</div>${!preview?pill(result()?'Finished':c.turn()==='w'?'White to move':'Black to move',result()?'':'green-text'):''}</div>${preview?`<div class="player preview-player">${userAvatar('Opponent')}<div><strong>Opponent</strong><small>Waiting for a challenge</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'white':'black')}<div class="board-shell ${!preview&&result()?`outcome-${resultPerspective().kind}`:''}">${boardView(!preview)}${preview?'':gameEndDialog()}</div>${preview?`<div class="player preview-player">${userAvatar(currentUserName()||'You')}<div><strong>${esc(currentUserName()||'You')}</strong><small>${getMe()?`${getMe().rating} Elo`:'Ready to play'}</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'black':'white')}${!preview?`<div class="below-board"><span>${result()?'Game over':queuedPremove?`Premove: ${queuedPremove.from} → ${queuedPremove.to}`:premoveAllowed()?'Your premove is ready':c.isCheck()?'Check!':`${c.turn()==='w'?'White':'Black'} to move`}</span>${queuedPremove?click('cancelPremove','Cancel premove'):''}${click('flip',`${ico('flip',16)} Flip`)}${mode==='online'&&gameId?click('copyGame',`${ico('friend',16)} Share`):''}${page!=='review'&&!result()&&(mode!=='online'||playerColor())?click('resign','Resign'):''}</div>`:''}</div>${focus?mobileMatchActions():''}${preview?sidebarGamePanel(true):gamePanel()}</div>`;}
+function boardLayout(kind='game'){if(mode==='online'&&!current()&&kind!=='preview'&&page==='game')return roomGate('game');const preview=kind!=='game'&&kind!=='review';const focus=kind==='game'&&(isFocusedMatch()||(gameEndUI.mate&&!gameEndUI.dismissed));return `<div class="play-grid ${preview?'mobile-play-preview':focus?'mobile-focused-match':''}"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('game',15)} ${preview?(page==='variants'?'CHESS VARIANTS':variantName(chosenVariant).toUpperCase()):page==='review'?'ANALYSIS BOARD':variantName(activeVariant()).toUpperCase()}</div>${!preview?pill(result()?'Finished':c.turn()==='w'?'White to move':'Black to move',result()?'':'green-text'):''}</div>${preview?`<div class="player preview-player">${userAvatar('Opponent')}<div><strong>Opponent</strong><small>Waiting for a challenge</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'white':'black')}<div class="board-shell ${!preview&&result()?`outcome-${resultPerspective().kind}`:''}">${boardView(!preview)}${preview?'':gameMateOverlay()+gameEndDialog()}</div>${preview?`<div class="player preview-player">${userAvatar(currentUserName()||'You')}<div><strong>${esc(currentUserName()||'You')}</strong><small>${getMe()?`${getMe().rating} Elo`:'Ready to play'}</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'black':'white')}${!preview?`<div class="below-board"><span>${result()?'Game over':queuedPremove?`Premove: ${queuedPremove.from} → ${queuedPremove.to}`:premoveAllowed()?'Your premove is ready':c.isCheck()?'Check!':`${c.turn()==='w'?'White':'Black'} to move`}</span>${queuedPremove?click('cancelPremove','Cancel premove'):''}${click('flip',`${ico('flip',16)} Flip`)}${mode==='online'&&gameId?click('copyGame',`${ico('friend',16)} Share`):''}${page!=='review'&&!result()&&(mode!=='online'||playerColor())?click('resign','Resign'):''}</div>`:''}</div>${focus&&!result()?mobileMatchActions():''}${preview?sidebarGamePanel(true):gamePanel()}</div>`;}
 function boardCard(fen,title,action,buttonText,lead){return `<div class="launch-card">${miniBoard(fen)}<div class="launch-body"><div class="card-lead">${lead}</div><h3>${title}</h3>${action==='puzzles'?`<button class="subdued-btn full" data-learn-puzzle-mode="daily">${buttonText}</button>`:go(action,buttonText,'subdued-btn full')}</div></div>`;}
 function dashboard(){const me=getMe(),games=state?.games||[],mine=games.filter(g=>[g.white,g.black].includes(me?.name)),finished=mine.filter(g=>g.result),wins=finished.filter(g=>(g.result==='white'?g.white:g.result==='black'?g.black:null)===me?.name).length;
 const dailyPuzzle=puzzles[dailyPuzzleIndex()],puzzleFen=dailyPuzzle.fen;const trainingFen='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -1905,7 +1939,7 @@ for(const effect of effects)effect(playLaserEffect);
 if(page==='spectate')updateWatchClocks();else if(page==='variant-room')updateCustomClocks();else updateClocks();
 renderBoardMarkup();refreshInvitationNotifications();
 if(page==='learn')scheduleLessonMove();else stopLessonTimer();
-if(page==='game'&&result()&&!gameEndUI.celebrationPlayed){gameEndUI.celebrationPlayed=true;if(resultPerspective().kind==='win')celebrate();}
+if(page==='game'&&result()&&!gameEndUI.revealing&&!gameEndUI.celebrationPlayed){gameEndUI.celebrationPlayed=true;if(!gameEndUI.dismissed&&motionEnabled()&&resultPerspective().kind==='win')celebrate();}
 }
 
 app.addEventListener('input',e=>{const {id,value}=e.target;if(id==='name')authName=value;if(id==='password')authPassword=value;if(id==='target')targetDraft=value;if(id==='friend-search'){friendSearch=value;return render();}if(id==='play-friend-search'){targetDraft=value;const needle=slug(value);app.querySelectorAll('[data-pick-friend]').forEach(el=>{el.hidden=!!needle&&!el.dataset.pickFriend.includes(needle);});}if(id==='variant-search'){variantFilter=value;app.querySelectorAll('[data-variant-detail]').forEach(el=>{el.hidden=!variantById(el.dataset.variantDetail).name.toLowerCase().includes(value.toLowerCase());});}});
@@ -1986,7 +2020,7 @@ case'drawDecline':return handleDrawAction('draw_decline');
 case'drawCancel':return handleDrawAction('draw_cancel');
 case'resign':if(drawBusy)return;if(mode==='online'&&!playerColor())return;queuedPremove=null;resetBoardMarkup();if(result())return;if(mode==='online')return action('resign',{game:gameId});localResult=mode==='bot'?(botSide==='w'?'white':'black'):c.turn()==='w'?'black':'white';return render();
 case'dismissGameEnd':gameEndUI.dismissed=true;return render();
-case'openGameEnd':if(!result())return;gameEndUI.dismissed=false;return render();
+case'openGameEnd':if(!result())return;gameEndUI.dismissed=false;if(gameEndUI.revealing)return finishMateReveal(gameEndRun);return render();
 case'review':return analyze();
 case'reviewBack':if(!analysis)return;reviewIndex=Math.max(-1,reviewIndex-1);return render();
 case'reviewNext':if(!analysis)return;reviewIndex=Math.min(analysis.length-1,reviewIndex+1);return render();
@@ -2066,7 +2100,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)laserShortc
 window.addEventListener('keydown',event=>{
   if(event.key==='Escape')pieceDrag.cancel();
   if(event.key==='Escape'&&laserTargeting){laserTargeting=false;selected=null;render();return;}
-  if(event.key==='Escape'&&page==='game'&&result()&&!gameEndUI.dismissed){gameEndUI.dismissed=true;render();return;}
+  if(event.key==='Escape'&&page==='game'&&result()&&!gameEndUI.dismissed){if(gameEndUI.revealing)return finishMateReveal(gameEndRun);gameEndUI.dismissed=true;render();return;}
   if(event.key==='Escape'&&page==='game'&&selected&&prefs.angled){selected=null;render();return;}
   if(event.key==='Escape'&&(annotationArrows.length||annotationSquares.size)){
     resetBoardMarkup();renderBoardMarkup();
