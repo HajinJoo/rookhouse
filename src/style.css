@@ -1110,9 +1110,12 @@ html,body{max-width:100%;overflow-x:clip}
 
 /* Board motion — pointer-origin selection, subtle move trails, and quick captures. */
 .board-main>.square,.custom-board>.custom-square{overflow:visible}
+/* A hover filter would trap the arriving piece behind the capture visual. */
+.board-main>.square:hover{filter:none!important}
+.board-main>.square:has(.board-drag-source){box-shadow:inset 0 0 0 100px #11190c29}
 .custom-board{position:relative}
 .board-main img,.custom-board img,.iso-board img{-webkit-user-drag:none;user-select:none}
-#main-board .square:has(.piece),.challenge-board-wrap .square:has(.piece),
+#main-board .square:has(.piece),.challenge-board-wrap .square:has(.piece),#lesson-board .square:has(.piece),
 .custom-board button.custom-square:not(:disabled):has(.custom-piece),.iso-board .iso-piece-control{touch-action:none}
 .board.textured-board .square.selected,.square.selected{box-shadow:none;filter:none!important}
 .board.textured-board .square.selected::after,.square.selected::after,
@@ -1133,8 +1136,10 @@ html,body{max-width:100%;overflow-x:clip}
   from{clip-path:circle(0% at var(--selection-x,50%) var(--selection-y,50%))}
   to{clip-path:circle(150% at var(--selection-x,50%) var(--selection-y,50%))}
 }
-.square .dot,.custom-target,.iso-dot{
-  animation:board-dot-in 150ms cubic-bezier(.22,.85,.28,1.12) both;
+.drag-hint{position:absolute;inset:0;margin:auto;width:25%;height:25%;border-radius:50%;background:#273c2e70;z-index:3;pointer-events:none}
+.drag-hint.occupied,.square.capture-dest .dot{width:92%;height:92%;background:transparent;border:clamp(3px,1vw,6px) solid #29382880}
+.square .dot,.custom-target,.iso-dot,.drag-hint{
+  animation:board-dot-in 115ms cubic-bezier(.18,.76,.3,1) both;
 }
 @keyframes board-dot-in{from{scale:.12;opacity:.3}to{scale:1;opacity:1}}
 .board-invalid-ripple{
@@ -1153,8 +1158,9 @@ html,body{max-width:100%;overflow-x:clip}
   background:linear-gradient(90deg,transparent,var(--trail-color,#fff6df));
 }
 .board-piece-visual{display:block;pointer-events:none;user-select:none;-webkit-user-drag:none;max-width:none;max-height:none}
-.board-capture-ghost{position:absolute;z-index:12;margin:0;transform-origin:50% 50%}
-.board-drag-ghost{position:fixed;z-index:10000;transform:translate(-50%,-50%);margin:0;touch-action:none}
+.board-capture-ghost{position:absolute;z-index:3;margin:0;transform-origin:50% 50%}
+.board-drag-ghost,.board-touch-marker{position:fixed;left:0;top:0;z-index:10000;margin:0;touch-action:none;pointer-events:none}
+.board-touch-marker{z-index:9998;aspect-ratio:1;border-radius:50%;background:rgba(18,23,20,.26)}
 .board-drag-source{visibility:hidden!important}
 .is-piece-dragging,.is-piece-dragging *{cursor:grabbing!important}
 .is-piece-dragging .square.selected::after,.is-piece-dragging .custom-square.custom-selected::after,
@@ -1163,9 +1169,9 @@ html,body{max-width:100%;overflow-x:clip}
 @media(prefers-reduced-motion:reduce){
   .board.textured-board .square.selected::after,.square.selected::after,
   .custom-square.custom-selected::after,.iso-board .iso-square.iso-selected::after,
-  .square .dot,.custom-target,.iso-dot,.board-invalid-ripple{animation:none!important}
+  .square .dot,.custom-target,.iso-dot,.drag-hint,.board-invalid-ripple{animation:none!important}
 }
-.board-drag-trail{position:fixed;z-index:9999;opacity:0;transition:opacity 65ms ease-out}
+.board-drag-trail{position:fixed;left:0;top:0;z-index:9999;opacity:0;transition:opacity 65ms ease-out}
 
 /* Friend requests share the existing player-list styling. */
 .friend-request-heading{margin:15px 0 3px;color:var(--muted);font-size:12px;font-weight:650}

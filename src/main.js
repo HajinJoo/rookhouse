@@ -2165,8 +2165,17 @@ function resolvePieceDrop(drag,event){
   }};
 }
 function motionEnabled(){return prefs.animations&&!prefs.reduceFlash&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
+function dragTargets({kind,index,from}){
+  if(!prefs.legalMoves||(kind==='game'&&premoveAllowed()))return [];
+  if(kind==='custom'){
+    const board=getCustomRoom()?.position.boards[index];
+    return board?customLegal(board).filter(m=>m.from===from).map(m=>m.to):[];
+  }
+  const position=kind==='lesson'?lessonBoard():kind==='puzzle'?puzzle:c;
+  return position.moves({square:from,verbose:true}).map(m=>m.to);
+}
 const pieceDrag=installPieceDrag(app,{
-  context:pieceDragContext,resolve:resolvePieceDrop,animate:motionEnabled,
+  context:pieceDragContext,resolve:resolvePieceDrop,animate:motionEnabled,targets:dragTargets,
   onInvalid(drag,square,event){
     if(drag.kind==='lesson'&&lessonRun?.selected){lessonRun.selected=null;render();}
     else if(drag.kind==='custom'&&customSelection){customSelection=null;render();}

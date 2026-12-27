@@ -28,15 +28,35 @@ export function flashInvalidDrop(square,event){
 
 // A pointer-controlled visual, not a browser image drag or a data-transfer operation.
 // Taps remain ordinary clicks; a small movement threshold distinguishes a drag.
-export function installPieceDrag(root,{context,resolve,onInvalid,animate}){
+export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets}){
   let active=null,swallowClick=false,returning=null;
+  const transformAt=(x,y,scale=1)=>`translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${scale})`;
+  function showHints(drag){
+    const {board,kind}=drag;
+    drag.hints=[];
+    for(const to of new Set(targets(drag))){
+      const cell=board.querySelector(kind==='custom'?`[data-custom-square="${to}"]`:`button[data-square="${to}"]`);
+      if(!cell)continue;
+      const occupied=cell.querySelector('.custom-piece')||board.querySelector(`[data-piece="${to}"]`);
+      const hint=document.createElement('i');
+      hint.className='drag-hint'+(occupied?' occupied':'');
+      hint.setAttribute('aria-hidden','true');
+      cell.append(hint);
+      drag.hints.push(hint);
+    }
+  }
+  function clearHints(drag){
+    drag.marker?.remove();
+    drag.hints?.forEach(hint=>hint.remove());
+    drag.board.classList.remove('is-piece-dragging');
+  }
   function clean(drag){
     if(!drag)return;
     drag.ghost?.remove();
     clearTimeout(drag.trailTimer);
     drag.trail?.remove();
     drag.source.classList.remove('board-drag-source');
-    drag.board.classList.remove('is-piece-dragging');
+    clearHints(drag);
   }
   function clearReturning(){
     if(!returning)return;
@@ -52,14 +72,12 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate}){
   }
   function place(drag,event){
     const dx=event.clientX-(drag.lastX??drag.x),dy=event.clientY-(drag.lastY??drag.y);
-    drag.ghost.style.left=event.clientX+'px';
-    drag.ghost.style.top=event.clientY+'px';
+    const x=event.clientX,y=event.clientY-drag.lift;
+    drag.ghost.style.transform=transformAt(x,y,drag.scale);
+    if(drag.marker)drag.marker.style.transform=transformAt(event.clientX,event.clientY);
     if(drag.trail&&Math.hypot(dx,dy)>1.5){
-      const width=Math.min(54,parseFloat(drag.ghost.style.width)*.66);
       Object.assign(drag.trail.style,{
-        left:event.clientX-width+'px',top:event.clientY+'px',width:width+'px',
-        height:Math.max(3,Math.min(5,width*.09))+'px',
-        transform:`rotate(${Math.atan2(dy,dx)}rad)`,opacity:'.46'
+        transform:`translate3d(${x}px,${y}px,0) translateX(-100%) rotate(${Math.atan2(dy,dx)}rad)`,opacity:'.38'
       });
       clearTimeout(drag.trailTimer);
       drag.trailTimer=setTimeout(()=>{if(drag.trail)drag.trail.style.opacity='0';},70);
@@ -88,10 +106,32 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate}){
       const rect=drag.source.getBoundingClientRect();
       drag.ghost=clonePieceVisual(drag.source,rect);
       drag.ghost.classList.add('board-drag-ghost');
+      // Keep the hit test under the finger, with the artwork clear of it.
+      const touch=event.pointerType==='touch';
+      drag.lift=touch?Math.min(72,rect.width*1.18):0;
+      drag.scale=touch?1.28:1;
+      if(touch){
+        drag.marker=document.createElement('i');
+        drag.marker.className='board-touch-marker';
+        drag.marker.setAttribute('aria-hidden','true');
+        drag.marker.style.width=Math.min(128,rect.width*2.1)+'px';
+        document.body.append(drag.marker);
+      }
+      showHints(drag);
       if(animate()){
+        if(touch){
+          // Animate only the lift. Pointer movement itself stays instantaneous.
+          drag.ghost.animate([
+            {translate:`0 ${drag.lift}px`,scale:1/drag.scale},
+            {translate:'0 0',scale:1}
+          ],{duration:80,easing:'cubic-bezier(.15,.7,.3,1)'});
+        }
         drag.trail=document.createElement('i');
         drag.trail.className='board-move-trail board-drag-trail';
         drag.trail.setAttribute('aria-hidden','true');
+        const width=Math.min(54,rect.width*.66);
+        drag.trail.style.width=width+'px';
+        drag.trail.style.height=Math.max(3,Math.min(5,width*.09))+'px';
         drag.trail.style.setProperty('--trail-color',trailColor(drag.source));
         document.body.append(drag.trail);
       }
@@ -118,15 +158,15 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate}){
       clean(drag);
       plan.commit(rect);
     }else{
-      drag.board.classList.remove('is-piece-dragging');
+      clearHints(drag);
       clearTimeout(drag.trailTimer);drag.trail?.remove();drag.trail=null;
       onInvalid(drag,plan?.square,event);
       if(animate()&&drag.source.isConnected&&drag.ghost.isConnected){
         const target=drag.source.getBoundingClientRect();
         returning=drag;
         drag.returnAnimation=drag.ghost.animate([
-          {left:event.clientX+'px',top:event.clientY+'px'},
-          {left:target.left+target.width/2+'px',top:target.top+target.height/2+'px'}
+          {transform:drag.ghost.style.transform},
+          {transform:transformAt(target.left+target.width/2,target.top+target.height/2)}
         ],{duration:115,easing:'cubic-bezier(.2,.8,.25,1)',fill:'forwards'});
         drag.returnAnimation.finished.catch(()=>{}).finally(()=>{
           if(returning===drag){returning=null;clean(drag);}
@@ -140,6 +180,7 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate}){
     event.preventDefault();event.stopImmediatePropagation();
   },true);
   window.addEventListener('pointercancel',event=>{if(active?.id===event.pointerId){if(active.started)swallowClick=true;stop();}},true);
+  window.addEventListener('lostpointercapture',event=>{if(active?.started&&active.id===event.pointerId&&event.target===active.board)stop();},true);
   window.addEventListener('blur',()=>{stop();clearReturning();swallowClick=false;});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();clearReturning();swallowClick=false;}});
   return {
