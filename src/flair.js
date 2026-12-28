@@ -4,14 +4,14 @@ import {matchStyle} from './match-style.js';
 const colors=p=>['#b1ea7b','#6dcfff','#c697ff'].map((d,i)=>/^#[\da-f]{6}$/i.test(p['glow'+i])?p['glow'+i]:d);
 // Each pickup style keeps its own values when the player switches between them.
 const clamp=(value,fallback,max)=>Number.isFinite(value)?Math.max(0,Math.min(max,Math.round(value))):fallback;
-export function pickupBlur(p){
+export function pickupGlow(p){
  const prefix=p.lift==='pulse'?'pulse':'focus';
- return {darkness:clamp(p[prefix+'Darkness'],37,85),radius:clamp(p[prefix+'Radius'],2,12)};
+ return {transparency:clamp(p[prefix+'GlowTransparency'],0,100),radius:clamp(p[prefix+'GlowRadius'],7,30)};
 }
-function blurControls(p){
- const prefix=p.lift==='pulse'?'pulse':'focus', values=pickupBlur(p);
+function glowControls(p){
+ const prefix=p.lift==='pulse'?'pulse':'focus', values=pickupGlow(p);
  const range=(key,label,value,max,unit)=>`<label class="fx-range"><span>${label} <output data-fx-output="${key}">${value}${unit}</output></span><input type="range" min="0" max="${max}" step="1" value="${value}" data-fx-range="${key}" data-unit="${unit}" aria-label="${label}"></label>`;
- return `<div class="fx-ranges">${range(prefix+'Darkness','Board darkness',values.darkness,85,'%')}${range(prefix+'Radius','Blur radius',values.radius,12,'px')}</div>`;
+ return `<div class="fx-ranges">${range(prefix+'GlowRadius','Glow radius',values.radius,30,'px')}${range(prefix+'GlowTransparency','Glow transparency',values.transparency,100,'%')}</div>`;
 }
 export function flairSettings(p,boards=false){
  const group=(key,title,options)=>`<div class="fx-group"><div><h3>${title}</h3></div><div class="fx-options">${Object.entries(options).map(([id,label])=>`<button data-fx="${key}" data-value="${id}" aria-pressed="${p[key]===id}">${label}</button>`).join('')}</div></div>`;
@@ -27,7 +27,7 @@ export function flairSettings(p,boards=false){
  };
  const glow=`${p.lift==='classic'?'':group('glow','Glow',{single:'Single',multi:'Blend',rainbow:'Rainbow'})+(p.glow==='rainbow'?'':`<div class="fx-colors">${colors(p).slice(0,p.glow==='multi'?3:1).map((color,i)=>`<label><input type="color" aria-label="Glow color ${i+1}" data-hue="glow${i}" value="${color}">${color.toUpperCase()}</label>`).join('')}</div>`)}`;
  return `<section class="fx-settings fx-effects"><h2>Board effects</h2>
- ${tile('lift','Piece pickup',{classic:'Classic',focus:'Spotlight',pulse:'Pulse'},glow+(p.lift==='classic'?'':blurControls(p)))}
+ ${tile('lift','Piece pickup',{classic:'Classic',focus:'Spotlight',pulse:'Pulse'},glow+(p.lift==='classic'?'':glowControls(p)))}
  ${tile('capture','Captures',{classic:'Classic',shatter:'Shatter',burst:'Blast',ascend:'Ascend'})}
  ${tile('intro','Match entrance',{slide:'Face-off',swords:'Duel',orbit:'UFO',off:'Off'},'<small>Friends see your captures and your half of the entrance.</small>')}
  <div class="appearance-actions"><button class="subdued-btn" data-do="cancelAppearance">Cancel</button><button class="primary" data-do="saveAppearance">Save</button></div></section>`;
@@ -37,11 +37,14 @@ export function applyFlair(p,motion){
  body.dataset.dock=p.dock;
  body.dataset.lift=motion?p.lift:'classic';
  body.dataset.glow=p.glow;
- const {darkness,radius}=pickupBlur(p);
- body.style.setProperty('--pickup-darkness',darkness/100);
- body.style.setProperty('--pickup-blur',radius+'px');
- const [a,b,c]=colors(p);
- body.style.setProperty('--aura',p.glow==='single'?`drop-shadow(0 0 7px ${a}) drop-shadow(0 0 3px ${a})`:`drop-shadow(-3px 0 4px ${a}) drop-shadow(3px 0 4px ${b}) drop-shadow(0 3px 5px ${c})`);
+ const {transparency,radius}=pickupGlow(p);
+ const opacity=1-transparency/100;
+ body.style.setProperty('--glow-radius',radius+'px');
+ body.style.setProperty('--glow-opacity',opacity);
+ const alpha=Math.round(opacity*255).toString(16).padStart(2,'0');
+ const [a,b,c]=colors(p).map(color=>color+alpha);
+ const offset=radius*3/7;
+ body.style.setProperty('--aura',!radius||!opacity?'none':p.glow==='single'?`drop-shadow(0 0 ${radius}px ${a}) drop-shadow(0 0 ${offset}px ${a})`:`drop-shadow(-${offset}px 0 ${radius*4/7}px ${a}) drop-shadow(${offset}px 0 ${radius*4/7}px ${b}) drop-shadow(0 ${offset}px ${radius*5/7}px ${c})`);
 }
 export function dockMotion(app,motion){
  let active=[];

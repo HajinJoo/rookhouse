@@ -43,7 +43,7 @@ const boardAttr=(name=prefs.board)=>`style="--board-image:url('${boardSrc(name)}
 const pieceHTML=(piece,options={})=>{const {square='',extraClass='',set}=options;return `<img class="piece ${piece.color} ${extraClass}" ${square?`data-piece=\"${square}\"`:''} src="${pieceSrc(piece,set||prefs.pieces)}" alt="${piece.color==='w'?'White':'Black'} ${pieceLabels[piece.type]}" draggable="false">`;};
 const variants=boardThemes;
 const colorNames=Object.fromEntries(boardThemes.map(id=>[id,niceName(id)]));
-const defaultPrefs = {dock:'left',lift:'classic',focusDarkness:37,focusRadius:2,pulseDarkness:37,pulseRadius:2,glow:'single',capture:'classic',intro:'slide',premoves:true,minutes:10,increment:0,color:'random',rated:true,board:DEFAULT_BOARD,pieces:DEFAULT_PIECES,background:'standard',showCoords:true,lastMove:true,legalMoves:true,flipBoard:false,animations:true,animationStyle:'spring',sound:true,celebration:'confetti',reduceFlash:false,moveMode:'both',angled:false,angledSet:'deco',angledBoard:'wood-wood'};
+const defaultPrefs = {dock:'left',lift:'classic',focusGlowTransparency:0,focusGlowRadius:7,pulseGlowTransparency:0,pulseGlowRadius:7,glow:'single',capture:'classic',intro:'slide',premoves:true,minutes:10,increment:0,color:'random',rated:true,board:DEFAULT_BOARD,pieces:DEFAULT_PIECES,background:'standard',showCoords:true,lastMove:true,legalMoves:true,flipBoard:false,animations:true,animationStyle:'spring',sound:true,celebration:'confetti',reduceFlash:false,moveMode:'both',angled:false,angledSet:'deco',angledBoard:'wood-wood'};
 function loadPrefs(){try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('rook-preferences')||'{}')}}catch{return {...defaultPrefs}}}
 let prefs = loadPrefs();
 if(localStorage.getItem('rook-theme'))prefs.board=localStorage.getItem('rook-theme');
@@ -51,7 +51,7 @@ prefs.board=normalizeBoard(prefs.board);
 prefs.pieces=normalizePieces(prefs.pieces);
 if(localStorage.getItem('rook-motion')==='off')prefs.animations=false;
 const savePrefs = () => {localStorage.setItem('rook-preferences',JSON.stringify(prefs));localStorage.setItem('rook-theme',prefs.board);localStorage.setItem('rook-motion',prefs.animations?'on':'off');};
-const draftAppearance=()=>Object.fromEntries(['board','pieces','background','lift','glow','glow0','glow1','glow2','focusDarkness','focusRadius','pulseDarkness','pulseRadius','capture','intro'].map(k=>[k,prefs[k]]));
+const draftAppearance=()=>Object.fromEntries(['board','pieces','background','lift','glow','glow0','glow1','glow2','focusGlowTransparency','focusGlowRadius','pulseGlowTransparency','pulseGlowRadius','capture','intro'].map(k=>[k,prefs[k]]));
 let appearanceDraft=draftAppearance();
 const currentAppearance=()=>appearanceDraft;
 
