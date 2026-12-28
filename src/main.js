@@ -1,3 +1,4 @@
+import {historyOrders,normalizeHistoryOrder,gameDate,sortHistory} from './game-history.js';
 import {previewQueue,MAX_PREMOVES,PREMOVE_MS,knightElbow,isLegalReply} from './premoves.js';
 import { Chess } from 'chess.js';
 import { ranked, review, reviewMove, evaluate } from './engine.js';
@@ -53,6 +54,7 @@ const iconPaths={
  robot:'<rect x="4" y="7" width="16" height="14" rx="3"/><path d="M12 3v4M9 3h6"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M9 18h6"/>',
  friend:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 11h5M19.5 8.5v5"/>',
  friends:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M19 20v-2a5 5 0 0 0-3-4.6"/>',
+ sort:'<path d="M4 7h12M4 12h9M4 17h6m9-12v14m-3-3 3 3 3-3"/>',
  history:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
  chart:'<path d="M3 19V4M3 19h18M6 15l5-5 4 3 6-8"/>',
  profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
@@ -864,7 +866,31 @@ const identity=isBot&&page==='game'?`<span class="bot-avatar-anchor">${botAvatar
 return `<div class="player match-player-row ${isBot&&page==='game'?'bot-player-row':''}"><div class="playeridentity">${identity}</div><div class="clock ${c.turn()===color?'active':''}" id="clock-${side}">10:00</div></div>`;}
 
 
-function gameList(games,limit=100){if(!games.length)return '<div class="list-empty">No matches here yet. Challenge a friend to get started.</div>';return games.slice().reverse().slice(0,limit).map(g=>{const mine=[g.white,g.black].includes(currentUserName());const outcome=g.result?g.result==='draw'?'Draw':`${g.result==='white'?esc(g.white):esc(g.black)} won`:'Live now';return `<div class="matchrow"><div class="status-symbol ${!g.result?'live':''}">${g.result?ico('trophy',18):ico('bolt',18)}</div><div class="matchplayers"><strong>${esc(g.white)}</strong> <span>vs.</span> <strong>${esc(g.black)}</strong><small>${g.increment??0}s increment · ${g.rated?'Rated':'Casual'} · ${esc(outcome)}</small></div><span class="matchscore">${g.result==='white'?'1 – 0':g.result==='black'?'0 – 1':g.result==='draw'?'½ – ½':'• Live'}</span><button class="smallbtn" data-game="${esc(g.id)}">${mine?'Open':g.result?'Replay':'Spectate'} ${ico('arrow',14)}</button></div>`;}).join('');}
+let historyOrder=normalizeHistoryOrder(localStorage.getItem('rook-history-order'));
+let historySortOpen=false;
+function historyPanel(games,title=''){
+  const count=`${games.length} ${games.length===1?'game':'games'}`;
+  return `<section class="dash-panel game-history-panel">
+    <div class="history-heading">
+      <div><h2>${title||count}</h2>${title?`<p class="muted">${count}</p>`:''}</div>
+      <div class="history-sort">
+        <button type="button" class="history-sort-button" id="history-sort-button" data-history-toggle aria-expanded="${historySortOpen}" aria-controls="history-sort-options" aria-label="Sort game history, ${historyOrders[historyOrder]}">
+          ${ico('sort',19)}<span>${historyOrders[historyOrder]}</span>${ico('chevron',15)}
+        </button>
+        <div id="history-sort-options" class="history-sort-options" role="group" aria-label="Sort game history" ${historySortOpen?'':'hidden'}>
+          ${Object.entries(historyOrders).map(([order,label])=>`<button type="button" data-history-order="${order}" aria-pressed="${historyOrder===order}"><span>${label}</span>${historyOrder===order?ico('check',16):''}</button>`).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="history-list">${gameList(games,Infinity,historyOrder,true)}</div>
+  </section>`;
+}
+function closeHistorySort(restoreFocus=false){
+  if(!historySortOpen)return;
+  historySortOpen=false;render();
+  if(restoreFocus)app.querySelector('#history-sort-button')?.focus({preventScroll:true});
+}
+function gameList(games,limit=100,order='newest',showDates=false){if(!games.length)return '<div class="list-empty">No matches here yet. Challenge a friend to get started.</div>';return sortHistory(games,order,currentUserName()).slice(0,limit).map(g=>{const mine=[g.white,g.black].includes(currentUserName());const outcome=g.result?g.result==='draw'?'Draw':`${g.result==='white'?esc(g.white):esc(g.black)} won`:'Live now';return `<div class="matchrow" data-render-key="match:${esc(g.id)}"><div class="status-symbol ${!g.result?'live':''}">${g.result?ico('trophy',18):ico('bolt',18)}</div><div class="matchplayers"><strong>${esc(g.white)}</strong> <span>vs.</span> <strong>${esc(g.black)}</strong><small>${g.increment??0}s increment · ${g.rated?'Rated':'Casual'} · ${esc(outcome)}</small>${showDates&&gameDate(g)!=null?`<small class="history-date"><time datetime="${new Date(gameDate(g)).toISOString()}" title="${esc(new Date(gameDate(g)).toLocaleString())}">${esc(new Date(gameDate(g)).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}))}</time></small>`:''}</div><span class="matchscore">${g.result==='white'?'1 – 0':g.result==='black'?'0 – 1':g.result==='draw'?'½ – ½':'• Live'}</span><button class="smallbtn" data-game="${esc(g.id)}">${mine?'Open':g.result?'Replay':'Spectate'} ${ico('arrow',14)}</button></div>`;}).join('');}
 function challengeList(){const items=state?.challenges||[];if(!items.length)return '<div class="list-empty">No pending challenges.</div>';return items.map(ch=>`<div class="matchrow"><div class="status-symbol">${ico('friend',18)}</div><div class="matchplayers"><strong>${esc(ch.from)}</strong><small>Invited ${esc(ch.to)} · ${ch.minutes}+${ch.increment} · ${ch.variant==='laser'?'⚡ Laser Chess · Casual':ch.rated?'Rated':'Casual'}</small></div>${ch.to===currentUserName()?`<button class="smallbtn primary" data-accept="${esc(ch.id)}">Accept</button><button class="smallbtn" data-decline="${esc(ch.id)}">Decline</button>`:`<button class="smallbtn" data-challenge-room="${esc(ch.id)}">${ico('eye',14)} View invitation</button>`}</div>`).join('');}
 function boardPieces(fen,startIndex=0){const b=new Chess(fen),arr=b.board().flat();return arr.map((p,i)=>{const color=(Math.floor(i/8)+i%8)%2?'dark':'light';return `<div class="tiny-square ${color}">${p?pieceHTML(p):''}</div>`;}).join('');}
 const initialFen=new Chess().fen();
@@ -1607,7 +1633,7 @@ function gate(title,detail){return `<div class="empty-gate"><div>${ico('lock',34
 function profileHeader(){const me=getMe();return `<div class="profile-hero">${userAvatar(me.name,true)}<div class="profile-intro"><h1>${esc(me.name)}</h1><p>${ico('medal',16)} ${me.rating} Elo · ${me.friends.length} friends</p>${presenceText(me.name)}</div>${go('settings',`${ico('settings',16)} Edit preferences`,'subdued-btn')}</div><div class="profile-tabs">${[['overview','Overview'],['games','Games'],['stats','Stats'],['friends','Friends']].map(([id,txt])=>`<button class="${profileTab===id?'active':''}" data-profile-tab="${id}">${txt}</button>`).join('')}</div>`;}
 function profileView(){const me=getMe();if(!me)return gate('Your player profile','Sign in to track games, your Elo rating and your club activity.');const games=state.games.filter(g=>[g.white,g.black].includes(me.name)),fin=games.filter(g=>g.result),wins=fin.filter(g=>(g.result==='white'?g.white:g.result==='black'?g.black:null)===me.name).length,losses=fin.filter(g=>g.result!=='draw'&&((g.result==='white'?g.white:g.black)!==me.name)).length,draws=fin.filter(g=>g.result==='draw').length;let part='';
 if(profileTab==='overview'){part=`<div class="profile-stats"><div class="statcard"><span>${ico('clock',24)} Rapid Elo</span><strong>${me.rating}</strong><small>Starting Elo: 1200</small></div><div class="statcard"><span>${ico('trophy',24)} Games won</span><strong>${wins}</strong><small>${fin.length} completed games</small></div><div class="statcard"><span>${ico('chart',24)} Win rate</span><strong>${fin.length?Math.round(100*wins/fin.length)+'%':'—'}</strong><small>Rated and casual</small></div></div><div class="profile-layout"><div class="dash-panel"><h3>Recent games</h3>${gameList(games,8)}</div><div class="sidebar-stack"><div class="dash-panel"><h3>Your record</h3><div class="statline"><span>Wins</span><strong class="good">${wins}</strong></div><div class="statline"><span>Draws</span><strong>${draws}</strong></div><div class="statline"><span>Losses</span><strong>${losses}</strong></div></div><div class="dash-panel"><h3>Friends</h3>${me.friends.slice(0,6).map(f=>`<div class="friend-row">${userAvatar(f)}<div><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}</small></div></div>`).join('')||'<div class="list-empty">No friends yet</div>'}${go('friends','Manage friends','subdued-btn')}</div></div></div>`;}
-else if(profileTab==='games')part=`<div class="dash-panel"><h3>Match history</h3>${gameList(games)}</div>`;
+else if(profileTab==='games')part=historyPanel(games,'Match history');
 else if(profileTab==='stats')part=`<div class="dash-panel"><h3>All-time statistics</h3><div class="stats-table">${[['Current Elo',me.rating],['Games played',games.length],['Games completed',fin.length],['Wins',wins],['Losses',losses],['Draws',draws],['Win rate',fin.length?Math.round(wins/fin.length*100)+'%':'—']].map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('')}</div><p class="muted">Detailed opening and time-control ratings will be available when the backend supports them.</p></div>`;
 else part=`<div class="dash-panel"><h3>Friends (${me.friends.length})</h3>${me.friends.map(f=>`<div class="friend-row">${userAvatar(f)}<div class="friend-name"><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}</small></div><button class="smallbtn" data-target="${esc(f)}">Challenge</button></div>`).join('')||'<div class="list-empty">No friends yet</div>'}${go('friends','Find friends','primary')}</div>`;
 return `${profileHeader()}${part}`;}
@@ -2096,6 +2122,7 @@ function boardEffects(){
  return effects;
 }
 function render(){
+ if(page!=='history'&&!(page==='profile'&&profileTab==='games'))historySortOpen=false;
  if(page!=='game'||result()){drawing=false;annotationDrag=null;if(page==='game')queue=[];}
  if(page!=='game')resetBoardMarkup();
  if(page==='game'&&mode==='bot'&&result()&&!botOutcomeAnnounced){botOutcomeAnnounced=true;const r=result();addBotSpeech(r==='draw'?'draw':r===(botSide==='w'?'white':'black')?'win':'lose');}if(page==='game')prepareGameEnd();const previousScroll=rememberScroll();const me=getMe(),games=state?.games||[],mine=games.filter(g=>[g.white,g.black].includes(me?.name));let content='';
@@ -2111,7 +2138,7 @@ else if(page==='waiting')content=waitingView();
 else if(page==='bots'||page==='local')content=setupLayout(page==='bots');
 else if(page==='friends')content=friendsView();
 else if(page==='spectate')content=watchView();
-else if(page==='history')content=me?`<section class="dash-panel"><h2>Game history</h2><p class="muted">Your online games and results. Click any game to reopen it.</p>${gameList(mine)}</section>`:gate('Your game history','Sign in to see your previous online matches.');
+else if(page==='history')content=me?historyPanel(mine):gate('Your game history','Sign in to see your previous online matches.');
 else if(page==='profile')content=profileView();
 else if(page==='settings')content=settingsView();
 else if(page==='puzzles')content=puzzleView();
@@ -2131,6 +2158,10 @@ if(page==='learn')scheduleLessonMove();else stopLessonTimer();
 if(page==='game'&&result()&&!gameEndUI.revealing&&!gameEndUI.celebrationPlayed){gameEndUI.celebrationPlayed=true;if(!gameEndUI.dismissed&&motionEnabled()&&resultPerspective().kind==='win')celebrate();}
 }
 
+document.addEventListener('pointerdown',event=>{
+  if(historySortOpen&&!event.target.closest('.history-sort'))closeHistorySort();
+},true);
+
 app.addEventListener('input',e=>{const {id,value}=e.target;if(id==='name')authName=value;if(id==='password')authPassword=value;if(id==='target')targetDraft=value;if(id==='friend-search'){friendSearch=value;return render();}if(id==='play-friend-search'){targetDraft=value;const needle=slug(value);app.querySelectorAll('[data-pick-friend]').forEach(el=>{el.hidden=!!needle&&!el.dataset.pickFriend.includes(needle);});}if(id==='variant-search'){variantFilter=value;app.querySelectorAll('[data-variant-detail]').forEach(el=>{el.hidden=!variantById(el.dataset.variantDetail).name.toLowerCase().includes(value.toLowerCase());});}});
 app.addEventListener('change',e=>{const m=/^variant-bot-(\d+)$/.exec(e.target.id||'');if(m)variantBotSelections[Number(m[1])]=getBot(e.target.value).id;});
 app.addEventListener('change',e=>{const el=e.target;if(el.id==='custom-minutes'){customMinutes=Number(el.value);return;}if(el.id==='custom-increment'){customIncrement=Number(el.value);return;}if(el.dataset.customInvite){if(el.checked&&customInvites.size<seatCount(customChoice)-1)customInvites.add(el.dataset.customInvite);else customInvites.delete(el.dataset.customInvite);return render();}if(el.id==='play-friend-type'){friendMode=el.value;targetDraft='';return render();}if(el.id==='tournament-size'){tournamentSize=Number(el.value);tournamentFriends.clear();return render();}if(el.dataset.tournamentFriend){if(el.checked&&tournamentFriends.size<tournamentSize-1)tournamentFriends.add(el.dataset.tournamentFriend);else tournamentFriends.delete(el.dataset.tournamentFriend);return render();}if(el.id==='rated'){prefs.rated=el.checked;savePrefs();return;}if(el.dataset.pref){prefs[el.dataset.pref]=el.checked;savePrefs();
@@ -2141,7 +2172,14 @@ app.addEventListener('change',e=>{const el=e.target;if(el.id==='custom-minutes')
    for(const id of pending)sendQueue(id,0,[]);
  }render();return;}if(el.dataset.selectPref){prefs[el.dataset.selectPref]=el.value;savePrefs();render();return;}if(el.id==='color'){prefs.color=el.value;savePrefs();return;}if(el.id==='minutes'||el.id==='increment'){prefs.minutes=Math.max(1,Math.min(60,Number(document.querySelector('#minutes')?.value||prefs.minutes)));prefs.increment=Math.max(0,Math.min(30,Number(document.querySelector('#increment')?.value??prefs.increment)));savePrefs();render();return;}});
 app.addEventListener('submit',e=>{if(e.target.id!=='auth-form')return;e.preventDefault();action(page,{name:authName,password:authPassword});});
-app.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const d=b.dataset;if(d.watchRoom)return openWatch(d.watchRoom);if(d.watchFlip!==undefined){document.querySelector('#laser-fx')?.remove();watchFlip=!watchFlip;return render();}if(d.watchShare!==undefined)return toggleWatchShare();if(d.customAction)return handleCustomAction(d);if(d.customSquare!==undefined){setSelectionOrigin(b,event);return customSquare(Number(d.customBoard),Number(d.customSquare));}if(d.customDrop)return customDrop(Number(d.customBoard),d.customDrop);if(d.customPromotion!==undefined)return chooseCustomPromotion(Number(d.customPromotion));if(d.customRoom)return openCustomRoom(d.customRoom);if(d.page){event.preventDefault();if(d.page==='learn')return openLearnSection('path');if(d.page==='puzzles')return openPuzzlePractice('practice');if(d.page==='play'){playPane=d.playPane||'hub';showVariants=false;gameTab='new';targetDraft='';timeExpanded=false;advancedTimeExpanded=false;selectGameVariant('standard');}if(d.page==='bots'||d.page==='local')selectGameVariant('standard');if(d.page==='tournaments')tournamentId=null;if(d.page==='login'||d.page==='register')preserveRoomAfterLogin();if(d.page==='review'&&!analysis&&c.history().length)return analyze();return navigate(d.page);}
+app.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.historyToggle!==undefined){historySortOpen=!historySortOpen;render();return;}
+if(d.historyOrder){
+  historyOrder=normalizeHistoryOrder(d.historyOrder);
+  localStorage.setItem('rook-history-order',historyOrder);
+  closeHistorySort(true);return;
+}
+if(d.watchRoom)return openWatch(d.watchRoom);if(d.watchFlip!==undefined){document.querySelector('#laser-fx')?.remove();watchFlip=!watchFlip;return render();}if(d.watchShare!==undefined)return toggleWatchShare();if(d.customAction)return handleCustomAction(d);if(d.customSquare!==undefined){setSelectionOrigin(b,event);return customSquare(Number(d.customBoard),Number(d.customSquare));}if(d.customDrop)return customDrop(Number(d.customBoard),d.customDrop);if(d.customPromotion!==undefined)return chooseCustomPromotion(Number(d.customPromotion));if(d.customRoom)return openCustomRoom(d.customRoom);if(d.page){event.preventDefault();if(d.page==='learn')return openLearnSection('path');if(d.page==='puzzles')return openPuzzlePractice('practice');if(d.page==='play'){playPane=d.playPane||'hub';showVariants=false;gameTab='new';targetDraft='';timeExpanded=false;advancedTimeExpanded=false;selectGameVariant('standard');}if(d.page==='bots'||d.page==='local')selectGameVariant('standard');if(d.page==='tournaments')tournamentId=null;if(d.page==='login'||d.page==='register')preserveRoomAfterLogin();if(d.page==='review'&&!analysis&&c.history().length)return analyze();return navigate(d.page);}
 if(d.learnSection)return openLearnSection(d.learnSection);
 if(d.learnPuzzleMode)return openPuzzlePractice(d.learnPuzzleMode);
 if(d.pathStart)return startPathStep('lesson',d.pathStart);
@@ -2353,6 +2391,7 @@ window.addEventListener('keyup',laserShortcut.up,true);
 window.addEventListener('blur',laserShortcut.reset);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)laserShortcut.reset();});
 window.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&historySortOpen){event.preventDefault();closeHistorySort(true);return;}
   if(event.key==='Escape')pieceDrag.cancel();
   if(event.key==='Escape'&&drawing){drawing=false;resetBoardMarkup();render();return;}
   if(event.key==='Escape'&&page==='game'&&queue.length){cancelQueue();return;}
