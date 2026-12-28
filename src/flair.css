@@ -32,11 +32,10 @@
 body[data-dock=bottom] :is(.sidebar-links,.mobile-nav) button svg{transition:transform .14s ease-out;transform:translateY(calc(-14px * var(--zoom,0))) scale(calc(1 + .84 * var(--zoom,0)))}
 body[data-dock=bottom] .mobile-nav button{overflow:visible}
 body:is([data-lift=focus],[data-lift=pulse]) .is-piece-dragging{isolation:isolate}
-body:is([data-lift=focus],[data-lift=pulse]) .is-piece-dragging::after{content:"";pointer-events:none;position:absolute;inset:0;background:#0b10185e;z-index:4;animation:dimBoard .14s ease-out}
-body:is([data-lift=focus],[data-lift=pulse]) .is-piece-dragging :is(.square.selected,.iso-held,.square:has(.dot),.square.capture-dest){z-index:5}
+body:is([data-lift=focus],[data-lift=pulse]) .is-piece-dragging::after{content:"";pointer-events:none;position:absolute;inset:0;background:rgb(11 16 24 / var(--pickup-darkness,.37));backdrop-filter:blur(var(--pickup-blur,2px));z-index:4;animation:dimBoard .14s ease-out}
 body:is([data-lift=focus],[data-lift=pulse]) :where(.square.selected .piece,.iso-square.selected .piece,.board-drag-ghost,.fx-held){filter:var(--aura)!important}
 body[data-lift=pulse] :is(.square.selected .piece,.board-drag-ghost,.fx-held){animation:fxpulse 1.25s ease-in-out infinite alternate}
-body[data-glow=rainbow]:is([data-lift=pulse],[data-lift=focus]) .fx-held-wrap{animation:prismTurn 2.1s linear infinite}
+body[data-glow=rainbow]:is([data-lift=pulse],[data-lift=focus]) .fx-held-wrap .fx-held{animation:prismTurn 2.1s linear infinite}
 @keyframes dimBoard{from{opacity:0}}
 @keyframes fxpulse{from{scale:1}to{scale:1.08}}
 @keyframes prismTurn{to{filter:hue-rotate(360deg)}}
@@ -118,3 +117,10 @@ body[data-glow=rainbow][data-lift=pulse] :is(.square.selected .piece,.board-drag
  .fx-effects .fx-replay{width:100%;margin-top:10px}
  .fx-effects .appearance-actions{max-width:none}
 }
+
+.fx-ranges{display:grid;gap:12px;margin-top:16px}
+.fx-range{display:grid;gap:6px;color:var(--muted);font-size:13px;min-width:0}
+.fx-range>span{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.fx-range output{font-variant-numeric:tabular-nums;color:var(--text)}
+.fx-range input[type=range]{width:100%;min-width:0;accent-color:var(--accent);padding:0;cursor:pointer}
+.fx-pickup-dim{background:rgb(11 16 24 / var(--pickup-darkness,.37));backdrop-filter:blur(var(--pickup-blur,2px))}
