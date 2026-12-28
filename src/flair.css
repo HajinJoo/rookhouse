@@ -40,9 +40,7 @@ body[data-glow=rainbow]:is([data-lift=pulse],[data-lift=focus]) .fx-held-wrap{an
 @keyframes dimBoard{from{opacity:0}}
 @keyframes fxpulse{from{scale:1}to{scale:1.08}}
 @keyframes prismTurn{to{filter:hue-rotate(360deg)}}
-.fx-demo,.vs-root{position:fixed;z-index:5000;pointer-events:none;container-type:inline-size}
-.fx-demo{width:min(74vw,330px);aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 120vmax #0008,0 8px 34px #0006;background-size:cover;border-radius:12px;display:grid;place-items:center}
-.fx-demo img{width:100%}.fx-held-wrap{width:28%;display:grid;place-items:center}
+.vs-root{position:fixed;z-index:5000;pointer-events:none;container-type:inline-size}
 .vs-curtain{position:absolute;inset:0;border-radius:9px;overflow:hidden;animation:curtain 1.68s both}
 .vs-side{height:50%;background-size:100% 200%;position:relative;animation:vs-in .48s cubic-bezier(.2,.74,.24,1) both;--origin:-100%}
 .vs-side:nth-child(2){background-position:bottom;--origin:100%;border-top:2px solid #fff9}
@@ -96,3 +94,28 @@ body[data-glow=rainbow]:is([data-lift=pulse],[data-lift=focus]) :is(.custom-sele
 body[data-glow=rainbow]:is([data-lift=pulse],[data-lift=focus]) .square.selected .piece{filter:var(--aura) hue-rotate(var(--spin-hue))!important;animation:spectrum 2s linear infinite}
 body[data-glow=rainbow][data-lift=pulse] :is(.square.selected .piece,.board-drag-ghost){animation:spectrum 2s linear infinite,fxpulse 1.25s ease-in-out infinite alternate}
 .vs-id .vs-copy strong{font-size:min(5.2cqw,calc(95cqw / var(--letters)))}
+.fx-effects{container-type:inline-size}
+.fx-effects .fx-row{display:grid;grid-template-columns:minmax(0,1fr) 29%;align-items:center;gap:5%;padding:22px 0;border-bottom:1px solid #ffffff14}
+.fx-row .fx-group:first-child{margin-top:0}
+.fx-effects .fx-options button{padding-inline:clamp(9px,1.8cqw,15px)}
+.fx-effects .fx-replay{display:block;margin-top:16px;min-width:115px;min-height:38px;font-size:13px}
+.fx-effects .fx-replay:disabled{opacity:.45}
+.fx-effects .appearance-actions{margin:20px 0 0 auto;max-width:295px}
+.fx-board{display:grid;position:relative;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);aspect-ratio:1;width:100%;isolation:isolate;overflow:hidden;border-radius:8px;background-size:266.66667%;background-position:left bottom}
+.fx-board.fx-intro{background-size:cover;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr)}
+.fx-board>img{width:100%;height:100%;object-fit:contain;min-width:0;min-height:0}
+.fx-layer{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.fx-layer .fx-held{width:33.333%}
+.fx-board .vs-root{z-index:1}
+@container(max-width:610px){
+ .fx-effects .fx-row{grid-template-columns:minmax(0,1fr) 36%;gap:12px}
+ .fx-effects .fx-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .fx-effects .fx-options button{font-size:12px;min-height:37px;padding:5px}
+}
+@container(max-width:390px){
+ .fx-effects .fx-row{grid-template-columns:1fr;gap:14px}
+ .fx-effects .fx-board{width:min(100%,185px);justify-self:center}
+ .fx-effects .fx-options:has(>button:nth-child(3):last-child){grid-template-columns:repeat(3,1fr)}
+ .fx-effects .fx-replay{width:100%;margin-top:10px}
+ .fx-effects .appearance-actions{max-width:none}
+}
