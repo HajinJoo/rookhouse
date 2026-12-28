@@ -1,4 +1,4 @@
-import {clonePieceVisual,trailColor} from './board-feedback.js';
+import {clonePieceVisual,trailColor,sizeTrail} from './board-feedback.js';
 
 function rippleOrigin(square,event){
   if(!square)return {x:50,y:50};
@@ -77,10 +77,10 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets
     if(drag.marker)drag.marker.style.transform=transformAt(event.clientX,event.clientY);
     if(drag.trail&&Math.hypot(dx,dy)>1.5){
       Object.assign(drag.trail.style,{
-        transform:`translate3d(${x}px,${y}px,0) translateX(-100%) rotate(${Math.atan2(dy,dx)}rad)`,opacity:'.38'
+        transform:`translate3d(${x}px,${y}px,0) translateX(-100%) rotate(${Math.atan2(dy,dx)}rad)`,opacity:'.86',transitionDuration:'0ms'
       });
       clearTimeout(drag.trailTimer);
-      drag.trailTimer=setTimeout(()=>{if(drag.trail)drag.trail.style.opacity='0';},70);
+      drag.trailTimer=setTimeout(()=>{if(drag.trail)Object.assign(drag.trail.style,{opacity:'0',transitionDuration:'95ms'});},100);
     }
     drag.lastX=event.clientX;drag.lastY=event.clientY;
   }
@@ -129,10 +129,7 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets
         drag.trail=document.createElement('i');
         drag.trail.className='board-move-trail board-drag-trail';
         drag.trail.setAttribute('aria-hidden','true');
-        const width=Math.min(54,rect.width*.66);
-        drag.trail.style.width=width+'px';
-        drag.trail.style.height=Math.max(3,Math.min(5,width*.09))+'px';
-        drag.trail.style.setProperty('--trail-color',trailColor(drag.source));
+        sizeTrail(drag.trail,rect.width*drag.scale,trailColor(drag.source));
         document.body.append(drag.trail);
       }
       document.body.append(drag.ghost);

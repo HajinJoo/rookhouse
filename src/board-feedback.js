@@ -112,25 +112,35 @@ export function trailColor(piece) {
   }catch{}
   return fallback;
 }
+// Keep one tapered bar behind the piece. Size it from the artwork so
+// touch, desktop and smaller variant boards have comparable visibility.
+export function sizeTrail(line,width,color,distance=Infinity){
+  const height=Math.max(5,Math.min(13,width*.16));
+  const length=Math.min(distance,width*1.48,145);
+  Object.assign(line.style,{width:length+'px',height:height+'px',marginTop:-height/2+'px'});
+  line.style.setProperty('--trail-color',color);
+  return length;
+}
+
 function moveTrail(board,piece,origin,target,duration,color) {
   if(!origin||!target)return;
   const a=boardCoords(board,origin),b=boardCoords(board,target);
   const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y,d=Math.hypot(dx,dy);
   if(d<6)return;
-  const length=Math.min(d*.55,a.width*.64,55);
   const line=document.createElement('i');
   line.className='board-move-trail';
   line.setAttribute('aria-hidden','true');
-  Object.assign(line.style,{left:(x-length)+'px',top:y+'px',width:length+'px',
-    height:Math.max(3,Math.min(6,a.width*.075))+'px',
-    transform:`rotate(${Math.atan2(dy,dx)}rad)`});
-  line.style.setProperty('--trail-color',color||trailColor(piece));
+  const length=sizeTrail(line,a.width,color||trailColor(piece),d);
+  Object.assign(line.style,{left:(x-length)+'px',top:y+'px'});
   board.append(line);
+  const angle='rotate('+Math.atan2(dy,dx)+'rad)';
+  const fade=115,total=duration+fade;
+  // Match the glide exactly, then retract toward the landing square.
   const animation=line.animate([
-    {translate:'0px 0px',opacity:0},
-    {translate:`${dx*.12}px ${dy*.12}px`,opacity:.54,offset:.12},
-    {translate:`${dx*.68}px ${dy*.68}px`,opacity:.34,offset:.68},
-    {translate:`${dx}px ${dy}px`,opacity:0}],{duration,easing:ease});
+    {translate:'0px 0px',transform:angle+' scaleX(0)',opacity:.88,easing:ease},
+    {translate:dx+'px '+dy+'px',transform:angle+' scaleX(1)',opacity:.84,offset:duration/total,easing:'ease-out'},
+    {translate:dx+'px '+dy+'px',transform:angle+' scaleX(.24)',opacity:0}
+  ],{duration:total,fill:'both'});
   animation.finished.catch(()=>{}).finally(()=>line.remove());
 }
 
