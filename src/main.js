@@ -1419,15 +1419,41 @@ function watchView(){
  return `<div class="play-grid watch-layout"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('eye',15)} LIVE SPECTATOR</div>${pill(w.result?'Finished':w.turn==='w'?'White to move':'Black to move')}</div>${watchPlayer(w,position,watchFlip?'w':'b')}${watchBoard(w,position)}${watchPlayer(w,position,watchFlip?'b':'w')}</div>${panel}</div>`;
 }
 
+// Draw both halves from the same branch so the wreath stays symmetrical at phone sizes.
+const laurelBranch=`<path d="M65 95C25 87 7 51 26 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M22 27Q23 14 36 8Q34 17 22 27
+    M18 38Q11 29 16 17Q21 25 18 38
+    M18 41Q20 30 32 26Q30 35 18 41
+    M17 53Q7 48 6 34Q15 40 17 53
+    M18 55Q16 44 26 36Q28 46 18 55
+    M23 68Q10 64 7 52Q18 55 23 68
+    M24 69Q18 57 25 49Q31 58 24 69
+    M33 80Q18 79 13 68Q24 68 33 80
+    M34 79Q25 70 29 61Q37 67 34 79
+    M46 89Q34 92 23 83Q34 80 46 89
+    M47 88Q36 83 36 72Q46 75 47 88
+    M57 93Q47 99 36 94Q44 89 57 93"/>`;
+function podiumEmblem(rank){
+  return `<span class="podium-emblem">
+    ${rank===1?`<svg class="podium-crown" viewBox="0 0 72 32" fill="currentColor" aria-hidden="true">
+      <path d="m19 9 10 6 7-12 7 12 10-6-4 15H23zM24 26h24v3H24z"/>
+      <path d="m8 16 1.6 4.4L14 22l-4.4 1.6L8 28l-1.6-4.4L2 22l4.4-1.6zM63 6l1.5 4.5L69 12l-4.5 1.5L63 18l-1.5-4.5L57 12l4.5-1.5z"/>
+    </svg>`:''}
+    <svg viewBox="0 0 120 102" class="podium-wreath" fill="currentColor" aria-hidden="true">
+      <g>${laurelBranch}</g><g transform="translate(120 0) scale(-1 1)">${laurelBranch}</g>
+    </svg>
+    <span class="podium-number" aria-label="Rank ${rank}">${rank}</span>
+  </span>`;
+}
 function leaderboardRow(player,me){
   const mine=player.name===me.name;
-  const medal=({1:'gold',2:'silver',3:'bronze'})[player.rank];
-  return `<li class="leaderboard-row ${medal?'leader-medal leader-'+medal:''} ${mine?'leader-self':''}" value="${player.rank}" data-rank="${player.rank}" data-render-key="leader:${esc(player.name)}">
-    <span class="leader-rank" aria-label="Rank ${player.rank}">${player.rank}</span>
-    <span class="leader-avatar">${userAvatar(player.name)}</span>
+  const medal=['gold','silver','bronze'][player.rank-1];
+  const identity=`<span class="leader-avatar">${userAvatar(player.name)}</span>
     <span class="leader-name"><strong>${esc(player.name)}</strong>${mine?'<small class="leader-you">You</small>':''}</span>
-    ${medal?`<span class="leader-award" aria-hidden="true">${ico(player.rank===1?'trophy':'medal',21)}</span>`:''}
-    <span class="leader-rating"><strong>${player.rating.toLocaleString()}</strong><small>Elo</small></span>
+    <span class="leader-rating"><strong>${player.rating.toLocaleString()}</strong><small>Elo</small></span>`;
+  return `<li class="leaderboard-row ${medal?'leader-medal leader-'+medal:'leader-regular'} ${mine?'leader-self':''}" value="${player.rank}" data-rank="${player.rank}" data-render-key="leader:${esc(player.name)}">
+    ${medal?`${podiumEmblem(player.rank)}<div class="podium-step">${identity}</div>`:
+      `<span class="leader-rank" aria-label="Rank ${player.rank}">${player.rank}</span>${identity}`}
   </li>`;
 }
 function leaderboardView(){
@@ -1436,7 +1462,7 @@ function leaderboardView(){
   const {leaders,personal,total}=leaderboardEntries(state?.players,me);
   return `<section class="dash-panel leaderboard-panel">
     <div class="leaderboard-heading"><h2>Standard chess Elo</h2><span>${total} ${total===1?'player':'players'}</span></div>
-    <ol class="leaderboard-list" role="list">
+    <ol class="leaderboard-list" data-podium-size="${Math.min(leaders.length,3)}" role="list">
       ${leaders.map(p=>leaderboardRow(p,me)).join('')}
       ${personal?`<li class="leaderboard-gap" aria-label="Your position below the top five"><span aria-hidden="true">···</span></li>${leaderboardRow(personal,me)}`:''}
     </ol>
