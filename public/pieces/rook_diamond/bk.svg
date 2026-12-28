@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 372" width="100" height="100">
+  <g transform="translate(186 -42)" stroke="#100f0e" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <defs><path id="body" d="M-75 356C-69 302-87 288-110 249C-148 186-99 143-47 177Q-37 155-13 147V108H-40V89H-13V64H13V89H40V108H13V147Q37 155 47 177C99 143 148 186 110 249C87 288 69 302 75 356ZM0 205L22 232L0 258L-22 232Z" fill-rule="evenodd" clip-rule="evenodd"/><clipPath id="body-clip"><use href="#body"/></clipPath></defs>
+    <use href="#body" fill="#504d4e" stroke="none"/>
+    <path d="M97 157C110 223 23 290 18 360H135V157Z" clip-path="url(#body-clip)" fill="#3e3b3c" stroke="none"/>
+    <use href="#body" fill="none"/>
+    <path d="M-13 147Q0 143 13 147" fill="none"/>
+    <defs><path id="foot" d="M-100 393V383Q-100 354 -72 354H72Q100 354 100 383V393Z" fill-rule="evenodd" clip-rule="evenodd"/><clipPath id="foot-clip"><use href="#foot"/></clipPath></defs>
+    <use href="#foot" fill="#504d4e" stroke="none"/>
+    <path d="M53 350Q71 363 66 398H101V350Z" clip-path="url(#foot-clip)" fill="#3e3b3c" stroke="none"/>
+    <use href="#foot" fill="none"/>
+  </g>
+</svg>

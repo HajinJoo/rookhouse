@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 372" width="100" height="100">
+  <g transform="translate(186 -42)" stroke="#100f0e" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <defs><path id="body" d="M-69 356Q-68 334-74 311L-106 197A18 18 0 1 1-91 188L-70 209L-63 168A18 18 0 1 1-46 166L-36 196L-14 127A22 22 0 1 1 14 127L36 196L46 166A18 18 0 1 1 63 168L70 209L91 188A18 18 0 1 1 106 197L74 311Q68 334 69 356Z" fill-rule="evenodd" clip-rule="evenodd"/><clipPath id="body-clip"><use href="#body"/></clipPath></defs>
+    <use href="#body" fill="#fcf8ef" stroke="none"/>
+    <path d="M103 183L7 358H125V183Z" clip-path="url(#body-clip)" fill="#e5dcd0" stroke="none"/>
+    <use href="#body" fill="none"/>
+    <defs><path id="foot" d="M-97 393V383Q-97 354 -69 354H69Q97 354 97 383V393Z" fill-rule="evenodd" clip-rule="evenodd"/><clipPath id="foot-clip"><use href="#foot"/></clipPath></defs>
+    <use href="#foot" fill="#fcf8ef" stroke="none"/>
+    <path d="M50 350Q68 363 63 398H98V350Z" clip-path="url(#foot-clip)" fill="#e5dcd0" stroke="none"/>
+    <use href="#foot" fill="none"/>
+  </g>
+</svg>

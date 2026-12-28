@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 372" width="100" height="100">
+  <g transform="translate(186 -42)" stroke="#100f0e" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <defs><path id="body" d="M-68 355C-57 332-14 316-11 253Q-28 248-37 254C-53 277-79 279-97 265Q-112 251-98 234L-51 184Q-42 159-21 146L-24 113Q-11 115 0 137L-2 107Q15 114 24 137C81 151 111 202 118 264L94 253Q109 297 91 357Z" fill-rule="evenodd" clip-rule="evenodd"/><clipPath id="body-clip"><use href="#body"/></clipPath></defs>
+    <use href="#body" fill="#fcf8ef" stroke="none"/>
+    <path d="M51 135Q97 222 63 310L47 358H130V135Z" clip-path="url(#body-clip)" fill="#e5dcd0" stroke="none"/>
+    <use href="#body" fill="none"/>
+    <path d="M-42 193Q-33 175-14 179Q-22 195-42 193ZM-23 252Q10 243 24 216Q19 245-11 258Z" fill="#111010" stroke="none"/>
+    <defs><path id="foot" d="M-101 393V383Q-101 354 -73 354H73Q101 354 101 383V393Z" fill-rule="evenodd" clip-rule="evenodd"/><clipPath id="foot-clip"><use href="#foot"/></clipPath></defs>
+    <use href="#foot" fill="#fcf8ef" stroke="none"/>
+    <path d="M54 350Q72 363 67 398H102V350Z" clip-path="url(#foot-clip)" fill="#e5dcd0" stroke="none"/>
+    <use href="#foot" fill="none"/>
+  </g>
+</svg>
