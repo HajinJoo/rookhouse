@@ -2,16 +2,24 @@ import {boardAsset,pieceAsset} from './appearance.js';
 import {playBoardCue} from './board-feedback.js';
 import {matchStyle} from './match-style.js';
 const colors=p=>['#b1ea7b','#6dcfff','#c697ff'].map((d,i)=>/^#[\da-f]{6}$/i.test(p['glow'+i])?p['glow'+i]:d);
-export function flairSettings(p){
- const group=(key,title,options,preview='')=>`<div class="fx-group"><div><h3>${title}</h3>${preview?`<button class="fx-play" data-demo="${preview}">▷ Preview</button>`:''}</div><div class="fx-options">${Object.entries(options).map(([id,label])=>`<button data-fx="${key}" data-value="${id}" aria-pressed="${p[key]===id}">${label}</button>`).join('')}</div></div>`;
- return `<section class="fx-settings"><h2>Layout & effects</h2>
+export function flairSettings(p,boards=false){
+ const group=(key,title,options)=>`<div class="fx-group"><div><h3>${title}</h3></div><div class="fx-options">${Object.entries(options).map(([id,label])=>`<button data-fx="${key}" data-value="${id}" aria-pressed="${p[key]===id}">${label}</button>`).join('')}</div></div>`;
+ if(!boards)return `<section class="fx-settings"><h2>Layout</h2>
  ${group('dock','Navigation',{left:'Left',right:'Right',top:'Top',bottom:'Bottom dock'})}
- <small>On phones, sidebars move to the bottom.</small>
- ${group('lift','Piece pickup',{classic:'Classic',focus:'Spotlight',pulse:'Pulse'},'lift')}
- ${p.lift==='classic'?'':group('glow','Glow',{single:'Single',multi:'Blend',rainbow:'Rainbow'})+(p.glow==='rainbow'?'':`<div class="fx-colors">${colors(p).slice(0,p.glow==='multi'?3:1).map((color,i)=>`<label><input type="color" aria-label="Glow color ${i+1}" data-hue="glow${i}" value="${color}">${color.toUpperCase()}</label>`).join('')}</div>`)}
- ${group('capture','Captures',{classic:'Classic',shatter:'Shatter',burst:'Blast',ascend:'Ascend'},'capture')}
- ${group('intro','Match entrance',{slide:'Face-off',swords:'Duel',orbit:'UFO',off:'Off'},'intro')}
- <small>Friends see your capture effects and your half of the entrance.</small></section>`;
+ <small>On phones, sidebars move to the bottom.</small></section>`;
+ const tile=(kind,title,options,extra='')=>{
+  const squares=kind==='intro'?'rnbqkbnrpppppppp'+' '.repeat(32)+'PPPPPPPPRNBQKBNR':kind==='lift'?' p  N    ':'    p B  ';
+  const pieces=[...squares].map(t=>t===' '?'<span></span>':`<img draggable="false" alt="" src="${pieceAsset({color:t===t.toLowerCase()?'b':'w',type:t.toLowerCase()},p.pieces)}">`).join('');
+  return `<div class="fx-row"><div>${group(kind,title,options)}${extra}
+   <button class="fx-replay subdued-btn" data-demo="${kind}" ${p[kind]==='off'?'disabled':''} aria-label="Preview ${title}">Preview</button></div>
+   <div class="fx-board fx-${kind}" data-stage="${kind}" aria-hidden="true" style="background-image:url('${boardAsset(p.board)}')">${pieces}</div></div>`;
+ };
+ const glow=`${p.lift==='classic'?'':group('glow','Glow',{single:'Single',multi:'Blend',rainbow:'Rainbow'})+(p.glow==='rainbow'?'':`<div class="fx-colors">${colors(p).slice(0,p.glow==='multi'?3:1).map((color,i)=>`<label><input type="color" aria-label="Glow color ${i+1}" data-hue="glow${i}" value="${color}">${color.toUpperCase()}</label>`).join('')}</div>`)}`;
+ return `<section class="fx-settings fx-effects"><h2>Board effects</h2>
+ ${tile('lift','Piece pickup',{classic:'Classic',focus:'Spotlight',pulse:'Pulse'},glow)}
+ ${tile('capture','Captures',{classic:'Classic',shatter:'Shatter',burst:'Blast',ascend:'Ascend'})}
+ ${tile('intro','Match entrance',{slide:'Face-off',swords:'Duel',orbit:'UFO',off:'Off'},'<small>Friends see your captures and your half of the entrance.</small>')}
+ <div class="appearance-actions"><button class="subdued-btn" data-do="cancelAppearance">Cancel</button><button class="primary" data-do="saveAppearance">Save</button></div></section>`;
 }
 export function applyFlair(p,motion){
  const body=document.body;
@@ -47,7 +55,10 @@ export function entrance({key,players,sound,preview=false,board}){
  const root=document.createElement('div');
  root.className='vs-root';root.ariaHidden='true';
  Object.assign(root.style,{left:rect.left+'px',top:rect.top+'px',width:size+'px',height:size+'px'});
- document.body.append(root);
+ if(preview){
+  Object.assign(root.style,{position:'absolute',inset:'0',width:'100%',height:'100%'});
+  board.append(root);
+ }else document.body.append(root);
  const timers=[],hidden=[];
  function close(){
   timers.forEach(clearTimeout);root.remove();hidden.forEach(el=>el.style.removeProperty('visibility'));
@@ -55,7 +66,7 @@ export function entrance({key,players,sound,preview=false,board}){
   stop=null;
  }
  stop=close;
- for(const event of ['scroll','resize','pointerdown','keydown'])window.addEventListener(event,close,true);
+ for(const event of preview?['pointerdown','keydown']:['scroll','resize','pointerdown','keydown'])window.addEventListener(event,close,true);
  const later=(fn,t)=>timers.push(setTimeout(fn,t));
  const cue=(id,delay)=>{if(sound)later(()=>playBoardCue(id),delay);};
  const child=(parent,cls,tag='div')=>{const el=document.createElement(tag);el.className=cls;parent.append(el);return el;};
