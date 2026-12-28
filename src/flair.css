@@ -31,9 +31,9 @@
 @media(max-width:720px){body[data-dock=top]:not(:has(.mobile-focused-match)) .mobile-dock{top:0;bottom:auto}body[data-dock=top]:has(.mobile-dock):not(:has(.mobile-focused-match)) main{padding-top:86px}}
 body[data-dock=bottom] :is(.sidebar-links,.mobile-nav) button svg{transition:transform .14s ease-out;transform:translateY(calc(-14px * var(--zoom,0))) scale(calc(1 + .84 * var(--zoom,0)))}
 body[data-dock=bottom] .mobile-nav button{overflow:visible}
-body:is([data-lift=focus],[data-lift=pulse]) :is(.is-piece-dragging,.board:has(.square.selected .piece),.iso-board:has(.iso-held)){isolation:isolate}
-body:is([data-lift=focus],[data-lift=pulse]) :is(.is-piece-dragging,.board:has(.square.selected .piece),.iso-board:has(.iso-held))::after{content:"";pointer-events:none;position:absolute;inset:0;background:#0b10185e;z-index:4;animation:dimBoard .14s ease-out}
-body:is([data-lift=focus],[data-lift=pulse]) :is(.square.selected,.iso-held,.square:has(.dot),.square.capture-dest){z-index:5}
+body:is([data-lift=focus],[data-lift=pulse]) .is-piece-dragging{isolation:isolate}
+body:is([data-lift=focus],[data-lift=pulse]) .is-piece-dragging::after{content:"";pointer-events:none;position:absolute;inset:0;background:#0b10185e;z-index:4;animation:dimBoard .14s ease-out}
+body:is([data-lift=focus],[data-lift=pulse]) .is-piece-dragging :is(.square.selected,.iso-held,.square:has(.dot),.square.capture-dest){z-index:5}
 body:is([data-lift=focus],[data-lift=pulse]) :where(.square.selected .piece,.iso-square.selected .piece,.board-drag-ghost,.fx-held){filter:var(--aura)!important}
 body[data-lift=pulse] :is(.square.selected .piece,.board-drag-ghost,.fx-held){animation:fxpulse 1.25s ease-in-out infinite alternate}
 body[data-glow=rainbow]:is([data-lift=pulse],[data-lift=focus]) .fx-held-wrap{animation:prismTurn 2.1s linear infinite}
@@ -82,7 +82,6 @@ body:is([data-lift=focus],[data-lift=pulse]) .iso-held .piece{filter:var(--aura)
 .fx-colors label{padding:4px;gap:3px;font-size:10px}
 .fx-colors input[type=color]{width:20px}
 }
-body:is([data-lift=focus],[data-lift=pulse]) .custom-board:has(.custom-selected .custom-piece) .custom-square:not(.custom-selected){filter:brightness(.60)}
 body:is([data-lift=focus],[data-lift=pulse]) .custom-selected .custom-piece{filter:var(--aura)!important}
 body[data-glow=rainbow]:is([data-lift=pulse],[data-lift=focus]) :is(.custom-selected,.iso-held){animation:prismTurn 2.1s linear infinite}
 @media(min-width:721px){
