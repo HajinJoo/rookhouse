@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { saveQueue, ownQueues, playQueuedReply } from '../src/online-premoves.js';
 import { Chess } from 'chess.js';
 import { BOTS } from '../src/bots.js';
 import { publishBotWatch, visibleBotWatches, pruneBotWatches } from '../src/bot-watch.js';
@@ -92,6 +93,7 @@ function laserAction(state,game,side,action,target,position){
 function finish(state, game, result) {
   if (game.result) return;
   game.result = result;
+  if(state.premoves)delete state.premoves[game.id];
   delete game.drawOffer;
   if (game.rated) {
     const white = state.users[game.white], black = state.users[game.black];
@@ -213,6 +215,10 @@ export default async function handler(req, res) {
             };
             reply.game = gameId;
           }
+        } else if (action === 'premove') {
+          if (!match || ![match.white,match.black].includes(me.name)) fail('Not your game');
+          tick(state,match);
+          if(!match.result)saveQueue(state,match,me.name,chessFor(match),req.body.ply,req.body.steps);
         } else if (action === 'move' || action === 'resign' || action === 'laser_transform' || action === 'laser_fire' || drawActions.includes(action)) {
           if (!match || ![match.white, match.black].includes(me.name)) fail('Not your game');
           tick(state, match);
@@ -239,6 +245,7 @@ export default async function handler(req, res) {
               match.updated = Date.now();
               const outcome=modeOutcome(normalizeVariant(match.variant),position);
               if(outcome)finish(state,match,outcome);
+              else playQueuedReply(state,match,position,finish);
             }
           }
         } else if (action === 'state') {
@@ -269,6 +276,7 @@ export default async function handler(req, res) {
       reply.variantSpectators=Object.values(state.variantRooms)
         .filter(r=>['running','finished'].includes(r.status)&&!r.players.includes(me.name)&&r.players.some(n=>me.friends?.includes(n)&&state.users[n]?.friends?.includes(me.name)))
         .map(r=>({id:r.id,variant:r.variant,players:r.players,position:r.position,clocks:r.clocks,updated:r.updated,status:r.status,createdAt:r.createdAt}));
+      reply.premoves=ownQueues(state,me.name);
       reply.games = Object.values(state.games).filter(g=>!g.tournamentId||state.tournaments[g.tournamentId]?.players.includes(me.name));
       reply.challenges = Object.values(state.challenges).filter(invite => invite.from === me.name || invite.to === me.name);
       if (typeof challenge === 'string' && /^[a-f0-9]{24}$/.test(challenge)) {
