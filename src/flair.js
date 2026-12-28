@@ -1,0 +1,107 @@
+import {boardAsset,pieceAsset} from './appearance.js';
+import {playBoardCue} from './board-feedback.js';
+import {matchStyle} from './match-style.js';
+const colors=p=>['#b1ea7b','#6dcfff','#c697ff'].map((d,i)=>/^#[\da-f]{6}$/i.test(p['glow'+i])?p['glow'+i]:d);
+export function flairSettings(p){
+ const group=(key,title,options,preview='')=>`<div class="fx-group"><div><h3>${title}</h3>${preview?`<button class="fx-play" data-demo="${preview}">▷ Preview</button>`:''}</div><div class="fx-options">${Object.entries(options).map(([id,label])=>`<button data-fx="${key}" data-value="${id}" aria-pressed="${p[key]===id}">${label}</button>`).join('')}</div></div>`;
+ return `<section class="fx-settings"><h2>Layout & effects</h2>
+ ${group('dock','Navigation',{left:'Left',right:'Right',top:'Top',bottom:'Bottom dock'})}
+ <small>On phones, sidebars move to the bottom.</small>
+ ${group('lift','Piece pickup',{classic:'Classic',focus:'Spotlight',pulse:'Pulse'},'lift')}
+ ${p.lift==='classic'?'':group('glow','Glow',{single:'Single',multi:'Blend',rainbow:'Rainbow'})+(p.glow==='rainbow'?'':`<div class="fx-colors">${colors(p).slice(0,p.glow==='multi'?3:1).map((color,i)=>`<label><input type="color" aria-label="Glow color ${i+1}" data-hue="glow${i}" value="${color}">${color.toUpperCase()}</label>`).join('')}</div>`)}
+ ${group('capture','Captures',{classic:'Classic',shatter:'Shatter',burst:'Blast',ascend:'Ascend'},'capture')}
+ ${group('intro','Match entrance',{slide:'Face-off',swords:'Duel',orbit:'UFO',off:'Off'},'intro')}
+ <small>Friends see your capture effects and your half of the entrance.</small></section>`;
+}
+export function applyFlair(p,motion){
+ const body=document.body;
+ body.dataset.dock=p.dock;
+ body.dataset.lift=motion?p.lift:'classic';
+ body.dataset.glow=p.glow;
+ const [a,b,c]=colors(p);
+ body.style.setProperty('--aura',p.glow==='single'?`drop-shadow(0 0 7px ${a}) drop-shadow(0 0 3px ${a})`:`drop-shadow(-3px 0 4px ${a}) drop-shadow(3px 0 4px ${b}) drop-shadow(0 3px 5px ${c})`);
+}
+export function dockMotion(app,motion){
+ let active=[];
+ function reset(){for(const b of active)b.style.removeProperty('--zoom');active=[];}
+ app.addEventListener('pointermove',e=>{
+  const nav=e.target.closest('.sidebar-links,.mobile-nav');
+  if(!nav||e.pointerType==='touch'||!motion()||document.body.dataset.dock!=='bottom'){if(active.length)reset();return;}
+  active=[...nav.querySelectorAll('button')];
+  for(const b of active){
+   const r=b.getBoundingClientRect(),d=Math.abs(e.clientX-r.left-r.width/2)/r.width;
+   b.style.setProperty('--zoom',Math.max(0,1-d/2.4)**1.45);
+  }
+ });
+ app.addEventListener('pointerleave',reset);
+}
+const seen=new Set();
+let stop;
+export function entrance({key,players,sound,preview=false,board}){
+ if(!board||!key){stop?.();return;}
+ if(!preview&&seen.has(key))return;
+ stop?.();
+ if(!preview)seen.add(key);
+ const rect=board.getBoundingClientRect(),size=Math.min(rect.width,rect.height);
+ if(!size)return;
+ const root=document.createElement('div');
+ root.className='vs-root';root.ariaHidden='true';
+ Object.assign(root.style,{left:rect.left+'px',top:rect.top+'px',width:size+'px',height:size+'px'});
+ document.body.append(root);
+ const timers=[],hidden=[];
+ function close(){
+  timers.forEach(clearTimeout);root.remove();hidden.forEach(el=>el.style.removeProperty('visibility'));
+  for(const event of ['scroll','resize','pointerdown','keydown'])window.removeEventListener(event,close,true);
+  stop=null;
+ }
+ stop=close;
+ for(const event of ['scroll','resize','pointerdown','keydown'])window.addEventListener(event,close,true);
+ const later=(fn,t)=>timers.push(setTimeout(fn,t));
+ const cue=(id,delay)=>{if(sound)later(()=>playBoardCue(id),delay);};
+ const child=(parent,cls,tag='div')=>{const el=document.createElement(tag);el.className=cls;parent.append(el);return el;};
+ const curtain=child(root,'vs-curtain');
+ const intros=new Set();
+ players.forEach(({name,elo,style,color,target,avatar},i)=>{
+  const s=matchStyle(style),side=child(curtain,'vs-side');
+  const intro=s.intro==='off'?'slide':s.intro;
+  intros.add(intro);
+  side.style.backgroundImage=`url("${boardAsset(s.board)}")`;
+  const row=child(side,'vs-army');
+  const pieces=color==='b'&&!i||color==='w'&&i?'rnbqkbnr':'rnbkqbnr';
+  for(const type of (i?'pppppppp'+pieces:pieces+'pppppppp')){
+   const img=child(row,'','img');img.src=pieceAsset({type,color},s.pieces);
+  }
+  const badge=child(root,'vs-id');
+  badge.style.top=i?'68%':'19%';
+  if(avatar)badge.append(avatar.cloneNode(true));
+  const copy=child(badge,'vs-copy'),title=child(copy,'','strong');
+  title.style.setProperty("--letters",Math.max(1,name.length));
+  for(const [n,ch] of [...name].entries()){
+   const letter=child(title,'','span');letter.textContent=ch;
+   if(intro==='orbit')letter.animate([{opacity:0,transform:'translateY(-26px) scale(.6)'},{opacity:1,transform:'none'}],{duration:245,delay:280+n*520/name.length,fill:'both',easing:'ease-out'});
+  }
+  child(copy,'','small').textContent=elo+' Elo';
+  if(intro==='orbit'){
+   const ship=child(badge,'vs-ufo');ship.innerHTML='<i></i>';
+  }
+  const box=badge.getBoundingClientRect(),dest=target?.getBoundingClientRect();
+  const dx=dest?dest.left-box.left:0,dy=dest?dest.top-box.top:(i?1:-1)*size*.24;
+  if(target){target.style.visibility='hidden';hidden.push(target);}
+  badge.animate([{transform:`translateY(${i?75:-75}%) scale(.9)`,opacity:0},{transform:'none',opacity:1,offset:.22},{transform:'none',opacity:1,offset:.73},{transform:`translate(${dx}px,${dy}px) scale(.85)`,opacity:1,offset:.97},{transform:`translate(${dx}px,${dy}px) scale(.85)`,opacity:0}],{duration:1680,easing:'linear',fill:'both'});
+ });
+ child(curtain,'vs-mark').textContent='VS';
+ cue('slide',0);
+ if(intros.has('orbit'))cue('orbit',260);
+ if(intros.has('swords')){
+  for(const dir of [-1,1]){
+   const blade=child(curtain,'vs-blade');blade.style.setProperty('--dir',dir);
+   blade.innerHTML='<i></i>';
+  }
+  for(let j=0;j<16;j++){
+   const spark=child(curtain,'vs-spark'),angle=j*Math.PI/8;
+   spark.animate([{opacity:0},{opacity:1,offset:.08},{transform:`translate(${Math.cos(angle)*size*.22}px,${Math.sin(angle)*size*.13}px)`,opacity:0}],{duration:300+j*8,delay:580,fill:'both',easing:'ease-out'});
+  }
+  cue('swords',580);
+ }
+ later(close,1680);
+}
