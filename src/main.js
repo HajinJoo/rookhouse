@@ -1,3 +1,4 @@
+import {leaderboardEntries} from './leaderboard.js';
 import {historyOrders,normalizeHistoryOrder,gameDate,sortHistory} from './game-history.js';
 import {previewQueue,MAX_PREMOVES,PREMOVE_MS,knightElbow,isLegalReply} from './premoves.js';
 import { Chess } from 'chess.js';
@@ -1418,7 +1419,29 @@ function watchView(){
  return `<div class="play-grid watch-layout"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('eye',15)} LIVE SPECTATOR</div>${pill(w.result?'Finished':w.turn==='w'?'White to move':'Black to move')}</div>${watchPlayer(w,position,watchFlip?'w':'b')}${watchBoard(w,position)}${watchPlayer(w,position,watchFlip?'b':'w')}</div>${panel}</div>`;
 }
 
-function leaderboardView(){const players=[...(state?.players||[])].sort((a,b)=>b.rating-a.rating);return `<section class="dash-panel tournament-panel"><h2>Club leaderboard</h2><p class="muted">Standard chess Elo</p>${!getMe()?go('login','Sign in','primary'):players.map((p,i)=>`<div class="tournament-standing"><span>${i+1}</span>${userAvatar(p.name)}<strong>${esc(p.name)}</strong><b>${p.rating}</b></div>`).join('')}</section>`;}
+function leaderboardRow(player,me){
+  const mine=player.name===me.name;
+  const medal=({1:'gold',2:'silver',3:'bronze'})[player.rank];
+  return `<li class="leaderboard-row ${medal?'leader-medal leader-'+medal:''} ${mine?'leader-self':''}" value="${player.rank}" data-rank="${player.rank}" data-render-key="leader:${esc(player.name)}">
+    <span class="leader-rank" aria-label="Rank ${player.rank}">${player.rank}</span>
+    <span class="leader-avatar">${userAvatar(player.name)}</span>
+    <span class="leader-name"><strong>${esc(player.name)}</strong>${mine?'<small class="leader-you">You</small>':''}</span>
+    ${medal?`<span class="leader-award" aria-hidden="true">${ico(player.rank===1?'trophy':'medal',21)}</span>`:''}
+    <span class="leader-rating"><strong>${player.rating.toLocaleString()}</strong><small>Elo</small></span>
+  </li>`;
+}
+function leaderboardView(){
+  const me=getMe();
+  if(!me)return gate('Club leaderboard','Sign in to see the top players and your ranking.');
+  const {leaders,personal,total}=leaderboardEntries(state?.players,me);
+  return `<section class="dash-panel leaderboard-panel">
+    <div class="leaderboard-heading"><h2>Standard chess Elo</h2><span>${total} ${total===1?'player':'players'}</span></div>
+    <ol class="leaderboard-list" role="list">
+      ${leaders.map(p=>leaderboardRow(p,me)).join('')}
+      ${personal?`<li class="leaderboard-gap" aria-label="Your position below the top five"><span aria-hidden="true">···</span></li>${leaderboardRow(personal,me)}`:''}
+    </ol>
+  </section>`;
+}
 function tournamentView(){
  const me=getMe();if(!me)return gate('Friend tournaments','Sign in to invite friends and compete in private tournaments.');
  const all=state?.tournaments||[],active=all.find(t=>t.id===tournamentId);
