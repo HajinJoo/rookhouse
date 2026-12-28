@@ -1,4 +1,4 @@
-import {clonePieceVisual,trailColor,sizeTrail} from './board-feedback.js';
+import {clonePieceVisual} from './board-feedback.js';
 
 function rippleOrigin(square,event){
   if(!square)return {x:50,y:50};
@@ -53,8 +53,6 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets
   function clean(drag){
     if(!drag)return;
     drag.ghost?.remove();
-    clearTimeout(drag.trailTimer);
-    drag.trail?.remove();
     drag.source.classList.remove('board-drag-source');
     clearHints(drag);
   }
@@ -71,18 +69,9 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets
     clean(drag);
   }
   function place(drag,event){
-    const dx=event.clientX-(drag.lastX??drag.x),dy=event.clientY-(drag.lastY??drag.y);
     const x=event.clientX,y=event.clientY-drag.lift;
     drag.ghost.style.transform=transformAt(x,y,drag.scale);
     if(drag.marker)drag.marker.style.transform=transformAt(event.clientX,event.clientY);
-    if(drag.trail&&Math.hypot(dx,dy)>1.5){
-      Object.assign(drag.trail.style,{
-        transform:`translate3d(${x}px,${y}px,0) translateX(-100%) rotate(${Math.atan2(dy,dx)}rad)`,opacity:'.86',transitionDuration:'0ms'
-      });
-      clearTimeout(drag.trailTimer);
-      drag.trailTimer=setTimeout(()=>{if(drag.trail)Object.assign(drag.trail.style,{opacity:'0',transitionDuration:'95ms'});},100);
-    }
-    drag.lastX=event.clientX;drag.lastY=event.clientY;
   }
   root.addEventListener('dragstart',event=>{
     if(event.target.closest('[data-piece],.custom-piece,.iso-piece-control'))event.preventDefault();
@@ -118,19 +107,12 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets
         document.body.append(drag.marker);
       }
       showHints(drag);
-      if(animate()){
-        if(touch){
-          // Animate only the lift. Pointer movement itself stays instantaneous.
-          drag.ghost.animate([
-            {translate:`0 ${drag.lift}px`,scale:1/drag.scale},
-            {translate:'0 0',scale:1}
-          ],{duration:80,easing:'cubic-bezier(.15,.7,.3,1)'});
-        }
-        drag.trail=document.createElement('i');
-        drag.trail.className='board-move-trail board-drag-trail';
-        drag.trail.setAttribute('aria-hidden','true');
-        sizeTrail(drag.trail,rect.width*drag.scale,trailColor(drag.source));
-        document.body.append(drag.trail);
+      if(touch&&animate()){
+        // Animate only the lift. Pointer movement itself stays instantaneous.
+        drag.ghost.animate([
+          {translate:`0 ${drag.lift}px`,scale:1/drag.scale},
+          {translate:'0 0',scale:1}
+        ],{duration:80,easing:'cubic-bezier(.15,.7,.3,1)'});
       }
       document.body.append(drag.ghost);
       drag.source.classList.add('board-drag-source');
@@ -157,7 +139,6 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets
       plan.commit(rect);
     }else{
       clearHints(drag);
-      clearTimeout(drag.trailTimer);drag.trail?.remove();drag.trail=null;
       onInvalid(drag,plan?.square,event);
       if(animate()&&drag.source.isConnected&&drag.ghost.isConnected){
         const target=drag.source.getBoundingClientRect();
