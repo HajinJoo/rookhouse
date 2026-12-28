@@ -54,7 +54,6 @@ const pieceAt = (board, square, custom) => square == null ? null : board?.queryS
 const moving = new WeakMap();
 const landings = new WeakMap();
 const ease = 'cubic-bezier(.24,.55,.32,1)';
-const seatColors = ['#dc7069','#78aef2','#e6c35f','#81c98f'];
 
 export function clonePieceVisual(piece, rect=piece.getBoundingClientRect()) {
   const computed=getComputedStyle(piece);
@@ -79,69 +78,6 @@ export function rememberDragLanding(board,from,to,rect) {
 function boardCoords(board,rect) {
   const bounds=board.getBoundingClientRect(),sx=board.clientWidth/bounds.width||1,sy=board.clientHeight/bounds.height||1;
   return {left:(rect.left-bounds.left)*sx,top:(rect.top-bounds.top)*sy,width:rect.width*sx,height:rect.height*sy};
-}
-const artworkColors=new Map();
-export function trailColor(piece) {
-  const seat=seatColors.find((_,i)=>piece.classList.contains('seat-'+i));
-  if(seat)return seat;
-  const fallback=piece.classList.contains('b')?'#293039':'#fff6df';
-  if(!(piece instanceof HTMLImageElement)||!piece.complete||!piece.naturalWidth)return fallback;
-  const key=piece.currentSrc||piece.src;
-  if(artworkColors.has(key))return artworkColors.get(key);
-  // The themed pieces are same-origin artwork. Sample the opaque interior pixels
-  // so a blue, gold or other themed army leaves a matching-colored trace.
-  try{
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=24;
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    if(!ctx)return fallback;
-    ctx.drawImage(piece,0,0,24,24);
-    const pixels=ctx.getImageData(0,0,24,24).data,buckets=new Map();
-    for(let y=5;y<20;y++)for(let x=5;x<19;x++){
-      const i=(y*24+x)*4;
-      if(pixels[i+3]<195)continue;
-      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
-      const bucket=(r>>5)*64+(g>>5)*8+(b>>5);
-      const sum=buckets.get(bucket)||[0,0,0,0];
-      sum[0]++;sum[1]+=r;sum[2]+=g;sum[3]+=b;buckets.set(bucket,sum);
-    }
-    const top=[...buckets.values()].sort((a,b)=>b[0]-a[0])[0];
-    if(top){
-      const [n,r,g,b]=top,color=`rgb(${Math.round(r/n)}, ${Math.round(g/n)}, ${Math.round(b/n)})`;
-      artworkColors.set(key,color);return color;
-    }
-  }catch{}
-  return fallback;
-}
-// Keep one tapered bar behind the piece. Size it from the artwork so
-// touch, desktop and smaller variant boards have comparable visibility.
-export function sizeTrail(line,width,color,distance=Infinity){
-  const height=Math.max(5,Math.min(13,width*.16));
-  const length=Math.min(distance,width*1.48,145);
-  Object.assign(line.style,{width:length+'px',height:height+'px',marginTop:-height/2+'px'});
-  line.style.setProperty('--trail-color',color);
-  return length;
-}
-
-function moveTrail(board,piece,origin,target,duration,color) {
-  if(!origin||!target)return;
-  const a=boardCoords(board,origin),b=boardCoords(board,target);
-  const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y,d=Math.hypot(dx,dy);
-  if(d<6)return;
-  const line=document.createElement('i');
-  line.className='board-move-trail';
-  line.setAttribute('aria-hidden','true');
-  const length=sizeTrail(line,a.width,color||trailColor(piece),d);
-  Object.assign(line.style,{left:(x-length)+'px',top:y+'px'});
-  board.append(line);
-  const angle='rotate('+Math.atan2(dy,dx)+'rad)';
-  const fade=115,total=duration+fade;
-  // Match the glide exactly, then retract toward the landing square.
-  const animation=line.animate([
-    {translate:'0px 0px',transform:angle+' scaleX(0)',opacity:.88,easing:ease},
-    {translate:dx+'px '+dy+'px',transform:angle+' scaleX(1)',opacity:.84,offset:duration/total,easing:'ease-out'},
-    {translate:dx+'px '+dy+'px',transform:angle+' scaleX(.24)',opacity:0}
-  ],{duration:total,fill:'both'});
-  animation.finished.catch(()=>{}).finally(()=>line.remove());
 }
 
 function capturedVisual(board,piece) {
@@ -208,11 +144,10 @@ export function glideFrames(origin,target,dragged){
   const scale=dragged&&target.width?origin.width/target.width:1;
   return [{translate:`${dx}px ${dy}px`,scale,zIndex:5},{translate:'0px 0px',scale:1,zIndex:5}];
 }
-function glide(piece, origin, duration, board, trail=false, color, dragged=false) {
+function glide(piece, origin, duration, dragged=false) {
   if (!piece) return;
   moving.get(piece)?.cancel();
   const target = piece.getBoundingClientRect();
-  if(trail)moveTrail(board,piece,origin,target,duration,color);
   const frames=glideFrames(origin,target,dragged);
   moving.set(piece, piece.animate(frames, {duration, easing:ease}));
 }
@@ -227,7 +162,6 @@ export function prepareBoardEffect(root, before, after, {animate, sound, duratio
   const canAnimate = animate && board && contiguous && before.orientation === after.orientation;
   const originPieces = canAnimate ? transfers.map(({from}) => pieceAt(board, from, after.custom)) : [];
   const origins = originPieces.map(piece=>piece?.getBoundingClientRect());
-  const colors = originPieces.map(piece=>piece?trailColor(piece):null);
   const landing=board&&landings.get(board);
   let dragged=false;
   if(move&&landing){
@@ -261,12 +195,12 @@ export function prepareBoardEffect(root, before, after, {animate, sound, duratio
         if(capture)showCapture(nextBoard,capture,dragged?0:Math.round(ms*.44),style);
         pieces.forEach((piece,index)=>{
           const released=dragged&&index===0;
-          glide(piece,origins[index],ms,nextBoard,!released,colors[index],released);
+          glide(piece,origins[index],ms,released);
         });
       }
       if (selectionChanged && !move && previousSelection != null) {
         const piece = lift && pieceAt(nextBoard, previousSelection, false);
-        if (piece) glide(piece, lift, 165,nextBoard);
+        if (piece) glide(piece, lift, 165);
       }
       if (finished) nextBoard.animate([{outline: '2px solid #c4dc8970'}, {outline: '2px solid #c4dc8900'}], {duration: 320});
     }
