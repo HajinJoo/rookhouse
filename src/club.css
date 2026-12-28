@@ -296,3 +296,31 @@ body[data-page=puzzles] :is(.challenge-library,.challenge-tabs,.challenge-play-l
  .sidebar .sidebar-links .nav-link{padding-inline:4px;justify-content:center}
 }
 
+
+/* Game history */
+.history-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.history-heading h2{margin:0 0 4px;font-size:22px}
+.history-heading p{margin:0;font-size:13px}
+.history-sort{position:relative;flex:none}
+body .history-sort-button{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;background:var(--surface);color:var(--text);border:var(--edge);border-radius:8px;font-size:13px;font-weight:650;white-space:nowrap}
+body .history-sort-button[aria-expanded=true]{border-color:var(--accent);color:var(--accent-light)}
+.history-sort-options{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:180px;max-width:calc(100vw - 32px);padding:5px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 8px 24px #0005}
+.history-sort-options[hidden]{display:none}
+body .history-sort-options button{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;min-height:42px;width:100%;border-radius:6px;background:transparent;text-align:left;color:var(--text);font-size:14px}
+body .history-sort-options button[aria-pressed=true]{background:var(--tint);color:var(--accent-light)}
+body .history-sort-options button:hover{background:var(--raised)}
+.history-list .matchplayers strong{white-space:normal;overflow-wrap:anywhere}
+.history-date{color:var(--muted);font-variant-numeric:tabular-nums}
+.history-list .matchscore{white-space:nowrap}
+@media(max-width:420px){
+ .history-heading h2{font-size:19px}
+ body .history-sort-button{gap:5px;padding:7px 8px;font-size:12px}
+ .history-list .matchrow{gap:7px}
+ .history-list .matchscore{font-size:12px}
+ .history-list .smallbtn{min-height:40px;padding:6px 7px}
+}
+@media(max-width:330px){
+ .history-heading{gap:6px}
+ body .history-sort-button .ico:last-child{display:none}
+ .history-list .status-symbol{display:none}
+}
