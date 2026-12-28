@@ -31,7 +31,7 @@ export function angledMarkup(position,{board='wood-wood',set='deco',flip=false,s
   for(let i=0;i<64;i++){
     const col=i%8,row=Math.floor(i/8),sq='abcdefgh'[flip?7-col:col]+(flip?row+1:8-row);
     const pc=position.get(sq),p=isoCenter(sq,flip,board),active=interactive&&selected===sq;
-    const prev=last&&(last.from===sq||last.to===sq),pre=queued&&(queued.from===sq||queued.to===sq);
+    const prev=last&&(last.from===sq||last.to===sq),pre=queued?.has(sq);
     const target=dest.includes(sq);
     const label=sq+(pc?' '+(pc.color==='w'?'white ':'black ')+({k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'}[pc.type]||'piece'):'');
     tiles.push(`<button type="button" class="iso-square ${active?'iso-selected':''} ${prev?'iso-last':''} ${pre?'iso-premove':''} ${check===sq?'iso-check':''} ${target&&pc?'iso-capture':''}" data-square="${sq}" aria-label="${label}" style="${pos(p.x,p.y)}" ${interactive?'':'disabled'}>${target?'<span class="iso-dot"></span>':''}</button>`);
