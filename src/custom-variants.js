@@ -1,3 +1,4 @@
+import {profileFor,selectCandidate} from './bot-profiles.js';
 // Independent variant rules engine. No theme or standard-game state dependencies.
 export const customModes=['960','crazyhouse','atomic','horde','racing','antichess','fourplayer','bughouse'];
 const roles=['q','r','b','n'],back='rnbqkbnr',dirs=[[0,1],[1,0],[0,-1],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]],knights=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
@@ -209,34 +210,50 @@ function openingBias(game,index,m,bot){
 export function variantBotScore(game,index,seat){
  return botStatic(game,globalTeam(game,index,seat));
 }
-export function botMove(game,index,rand=Math.random,bot={elo:900,depth:2,error:.25,style:'center'},session=null){
+function variantPreference(game,index,x,profile){
+ const b=game.boards[index],m=x.m,role=m.drop||b.cells[m.from]?.r;
+ if(game.id==='antichess'||game.id==='racing')return 0;
+ const [f,r]=xy(b,m.to);
+ const center=b.n-1-Math.abs(f-(b.n-1)/2)-Math.abs(r-(b.n-1)/2);
+ switch(profile.plan){
+  case 'knights':return role==='n'?48:0;
+  case 'pawns':return role==='p'?65:0;
+  case 'rooks':return role==='r'?135:0;
+  case 'bishops':return role==='b'?20:0;
+  case 'center':return center*6;
+  case 'shelter':return m.castle?60:0;
+  case 'counter':case 'greedy':return m.capture?46:0;
+  case 'initiative':case 'attack':case 'gambit':case 'tempo':{
+   const next=x.next.boards[index];
+   return checked(next,next.turn)?42:m.capture?13:0;
+  }
+  default:return 0;
+ }
+}
+export function botMove(game,index,rand=Math.random,bot={id:'tempo',elo:900,style:'center'},session=null){
  if(game.result)return null;
  const b=game.boards[index],moves=legalMoves(b);if(!moves.length)return null;
  const teamId=globalTeam(game,index,b.turn),ply=game.log.filter(x=>x.board===index).length;
- const depth=bot.elo>=1500||bot.style==='tactical-blunders'?3:bot.elo>=650?2:0;
+ const profile=profileFor(bot,botStatic(game,teamId));
+ const depth=Math.min(3,profile.depth);
  const opts=orderedBotMoves(game,index,teamId,moves);
- // Inspect every root for immediate wins/losses, even when the search is capped.
- for(const x of opts){const replies=legalMoves(x.next.boards[index]),end=botTerminal(x.next,index,teamId,b.turn,replies);x.terminal=end!==null;x.score=end??(x.score+openingBias(game,index,x.m,bot));}
- opts.sort((a,c)=>c.score-a.score);
- const budget={left:depth===3?32:depth===2?20:0,width:depth===3?5:8};
- for(const x of opts.slice(0,depth===3?8:depth===2?10:0)){
-  if(x.terminal||budget.left<=0)continue;
-  x.score=botSearch(x.next,index,teamId,depth-1,budget,-Infinity,Infinity,b.turn)+openingBias(game,index,x.m,bot);
+ for(const x of opts){
+  const replies=legalMoves(x.next.boards[index]),end=botTerminal(x.next,index,teamId,b.turn,replies);
+  x.terminal=end!==null;
+  x.bias=openingBias(game,index,x.m,bot)+variantPreference(game,index,x,profile);
+  x.score=end??(x.score+x.bias);
  }
  opts.sort((a,c)=>c.score-a.score);
- const best=opts[0];const pick=items=>items[Math.min(items.length-1,Math.floor(rand()*items.length))].m;
- if(bot.style==='worst')return ply<6?best.m:opts.at(-1).m;
- if(bot.style==='tactical-blunders'){
-  const turn=session?++session.turns:Math.floor(ply/2)+1;
-  if(best.score>=99000)return best.m;
-  if(session&&session.blunders<session.targets.length&&turn>=session.targets[session.blunders]){
-   const bad=opts.filter(x=>best.score-x.score>=250&&x.score> -99000);
-   if(bad.length){session.blunders++;return pick(bad);}
-  }
-  return pick(opts.filter(x=>best.score-x.score<=100));
+ // Compare equally searched moves. Keep all terminal outcomes, including
+ // wins from unusual variant rules, regardless of the candidate cutoff.
+ const width=Math.min(10,3+Math.floor(Math.sqrt(profile.nodes)/38));
+ const shortlist=depth===1?opts:opts.filter((x,i)=>i<width||x.terminal);
+ for(const x of shortlist){
+  if(x.terminal||depth===1)continue;
+  const budget={left:1+width,width};
+  const score=botSearch(x.next,index,teamId,depth-1,budget,-Infinity,Infinity,b.turn);
+  x.score=Math.abs(score)>=99000?score:score+x.bias;
  }
- if(best.score>=99000&&bot.elo>=700)return best.m;
- const error=bot.style==='adaptive'&&best.score>350?Math.max(.5,bot.error):bot.error;
- if(rand()<error)return pick(bot.elo<500?opts:opts.slice(0,Math.max(2,Math.ceil(opts.length/3))));
- return best.m;
+ const pool=bot.style==='worst'&&ply>=6?opts:shortlist;
+ return selectCandidate(pool,bot,profile,rand,ply,session).m;
 }

@@ -28,7 +28,33 @@ const lines=[
  ['Wayward Queen Attack',0,'e4 e5 Qh5 Nc6 Bc4 g6 Qf3 Nf6'],
  ['Alien Gambit',2,'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3']
 ].map(([name,tier,san])=>({name,tier,moves:san.split(' ')}));
-const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,0);
+// First choice and backup suit each bot's middlegame plan.
+const repertoire={
+ sprout:['Italian Game','London System'],
+ milo:['Four Knights','Scandinavian Defense'],
+ pip:['London System','Italian Game'],
+ cora:['Scandinavian Defense','Italian Game'],
+ benny:['London System','Four Knights'],
+ canvas:['English Opening','Réti Opening'],
+ dash:['Scotch Game','Vienna Game'],
+ jazz:['King’s Gambit','Vienna Game'],
+ tempo:['Vienna Game','Scotch Game'],
+ echo:['Italian Game','French Defense'],
+ pixel:['Four Knights','Vienna Game'],
+ iris:['Caro-Kann Defense','Slav Defense'],
+ ace:['Queen’s Gambit Accepted','Scandinavian Defense'],
+ prism:['Italian Game','Nimzo-Indian Defense'],
+ orbit:['Queen’s Gambit','French Defense'],
+ atlas:['Queen’s Gambit','Slav Defense'],
+ sonata:['Ruy Lopez','London System'],
+ gxldennnn:['King’s Gambit','Scotch Game'],
+ ember:['King’s Gambit','Sicilian Defense'],
+ vector:['Sicilian Defense','King’s Indian Defense'],
+ sage:['English Opening','Caro-Kann Defense'],
+ regent:['Ruy Lopez','Nimzo-Indian Defense'],
+ nova:['Sicilian Defense','Queen’s Gambit'],
+ 'rook-engine':['Ruy Lopez','Sicilian Defense']
+};
 const silly=new Set(['Bongcloud','Wayward Queen Attack']);
 export function openingProfile(bot){
  if(bot.id==='ziathegoat')return {tier:0,limit:6,rate:1,preferred:['Italian Game','Four Knights']};
@@ -36,9 +62,7 @@ export function openingProfile(bot){
  if(bot.id==='sonneti-larper')return {tier:0,limit:6,rate:.85,preferred:['King’s Gambit','Wayward Queen Attack','Alien Gambit']};
  if(bot.id==='mf-bot')return {tier:0,limit:4,rate:.7,preferred:['Bongcloud','Italian Game']};
  const elo=bot.elo,tier=elo<800?0:elo<1500?1:2;
- const pool=lines.filter(l=>l.tier<=tier&&!silly.has(l.name)&&l.name!=='Alien Gambit');
- const i=hash(bot.id)%pool.length;
- return {tier,limit:elo<400?4:elo<800?6:elo<1500?10:16,rate:elo<400?.72:elo<800?.88:elo<1500?.96:1,preferred:[pool[i].name,pool[(i+3)%pool.length].name]};
+ return {tier,limit:elo<400?4:elo<800?6:elo<1500?10:16,rate:elo<400?.72:elo<800?.88:elo<1500?.96:1,preferred:repertoire[bot.id]??['Italian Game','Four Knights']};
 }
 export function openingMove(bot,game,session,random=Math.random,variant='standard',ply=game.history().length){
  const p=openingProfile(bot),history=game.history();
@@ -56,7 +80,7 @@ export function openingMove(bot,game,session,random=Math.random,variant='standar
  const continuation=candidates.filter(x=>x.line.name===session?.opening);
  const pool=continuation.length?continuation:preferred.length?preferred:candidates;
  const alien=bot.id==='mythic'&&candidates.find(x=>x.line.name==='Alien Gambit');
- const chosen=alien||pool[Math.min(pool.length-1,Math.floor(random()*pool.length))];
+ const chosen=alien||(bot.id==='rook-engine'?pool[0]:pool[Math.min(pool.length-1,Math.floor(random()*pool.length))]);
  if(session)session.opening=chosen.line.name;
  return chosen.move;
 }
