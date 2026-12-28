@@ -4,10 +4,12 @@ import {previewQueue,MAX_PREMOVES,PREMOVE_MS,knightElbow,isLegalReply} from './p
 import { Chess } from 'chess.js';
 import { ranked, review, reviewMove, evaluate } from './engine.js';
 import { challenges as puzzles, challengeCategories, challengeDifficulties } from './challenges.js';
-import { BOTS, BOT_CATEGORIES, getBot, botLine, chooseBotMove, createBotSession } from './bots.js';
+import { BOTS, BOT_CATEGORIES, getBot, botLine, createBotSession } from './bots.js';
 import { botArtwork } from './bot-art.js';
-import { openingProfile } from './bot-openings.js';
-import { VARIANTS, variantById, extraRule, normalizeVariant, modeOutcome, checkCount, laserTargetError } from './variants.js';
+import { analyzeBot } from './bot-search.js';
+import { selectCandidate } from './bot-profiles.js';
+import { openingProfile, openingMove } from './bot-openings.js';
+import { VARIANTS, variantById, normalizeVariant, modeOutcome, checkCount, laserTargetError } from './variants.js';
 import { tournamentSizes, tournamentBracketSize, tournamentStandings } from './tournament.js';
 import { customModes, newCustomGame, legalMoves as customLegal, checked as customChecked, botMove as customBotMove, variantBotScore } from './custom-variants.js';
 import { seatCount, boardSeat, roomTeam, newVariantRoom, startVariantRoom, remaining as variantRemaining, roomMove, roomResign, tickVariantRoom } from './variant-rooms.js';
@@ -677,7 +679,7 @@ function openGame(id,{push=true}={}){
   const same=mode==='online'&&gameId===id&&page==='game';
   if(!same){
     resetGameEnd();queue=[];resetBoardMarkup();laserTargeting=false;
-    clearTimeout(botTimer);botLaser=null;botLaserPly=0;gameId=id;mode='online';c=new Chess();analysis=null;reviewIndex=-1;selected=null;
+    cancelBot();botLaser=null;botLaserPly=0;gameId=id;mode='online';c=new Chess();analysis=null;reviewIndex=-1;selected=null;
   }
   page='game';
   roomLoading=!state;
@@ -723,29 +725,59 @@ function addBotSpeech(event,move){
   botMessages.push({id:++botChatId,event,text:botLine(activeBot,event,move,advantage)});
   botMessages=botMessages.slice(-3);
 }
-function variantRanked(position,depth,variant){
- const sign=position.turn()==='w'?1:-1;
- function score(){const r=modeOutcome(variant,position);if(r)return r==='draw'?0:(r==='white'?1:-1)*sign*100000;
- let n=evaluate(position)*sign;
- if(variant==='threecheck'){const checks=checkCount(position),value=k=>k===2?650:k===1?190:0;n+=sign*(value(checks.w)-value(checks.b));}
- if(variant==='hill'){for(const p of position.board().flat())if(p?.type==='k')n+=sign*(p.color==='w'?1:-1)*(7-Math.abs(p.square.charCodeAt(0)-100.5)-Math.abs(Number(p.square[1])-4.5))*110;}
- return n;}
- return position.moves({verbose:true}).map(m=>{position.move(m);let value;try{value=score();if(depth>=2&&!modeOutcome(variant,position)){const replies=position.moves({verbose:true});let worst=Infinity;for(const reply of replies){position.move(reply);try{worst=Math.min(worst,score());}finally{position.undo();}}if(Number.isFinite(worst))value=worst;}}finally{position.undo();}return {san:m.san,score:value,from:m.from,to:m.to,promotion:m.promotion};}).sort((a,b)=>b.score-a.score);
-}
-function scheduleBot(){
+let botWorker=null;
+function cancelBot(){
   clearTimeout(botTimer);
-  if(mode==='bot'&&c.turn()===botSide&&!result()){
-    const serial=matchSerial,bot=activeBot;
+  botWorker?.terminate();
+  botWorker=null;
+}
+
+function scheduleBot(){
+  cancelBot();
+  if(mode!=='bot'||c.turn()!==botSide||result())return;
+  const serial=matchSerial,bot=activeBot,fen=c.fen(),variant=activeVariant();
+  const ply=botLaser?botLaserPly:c.history().length;
+  const currentTurn=()=>mode==='bot'&&serial===matchSerial&&c.turn()===botSide&&c.fen()===fen&&!result();
+  const remaining=clock[botSide==='w'?'whiteMs':'blackMs'];
+  const delay=botLaser?Math.max(800,bot.delay):Math.min(bot.delay,Math.max(75,remaining/20));
+  const ready=performance.now()+delay;
+  function play(move){
     botTimer=setTimeout(()=>{
-      if(mode!=='bot'||serial!==matchSerial||c.turn()!==botSide||result())return;
-      const search=extraRule(activeVariant())?(position,depth)=>variantRanked(position,depth,activeVariant()):ranked;
-      const move=chooseBotMove(bot,c,search,Math.random,botLaser?botLaserPly:c.history().length,botSession,activeVariant());
-      if(move)localMove(move);
-    },botLaser?Math.max(800,bot.delay):bot.delay);
+      if(!currentTurn())return;
+      const legal=c.moves({verbose:true});
+      const checked=legal.find(m=>m.from===move?.from&&m.to===move.to&&m.promotion===move.promotion);
+      if(legal.length)localMove(checked||legal[0]);
+    },Math.max(0,ready-performance.now()));
   }
+  const book=openingMove(bot,c,botSession,Math.random,variant,ply);
+  if(book)return play(book);
+  const request={
+    fen,bot,variant,ms:Math.max(25,delay-55),
+    checks:variant==='threecheck'?checkCount(c):undefined,
+    counts:c._positionCount,lastTo:c.history({verbose:true}).at(-1)?.to
+  };
+  function finish({choices,profile}){
+    cancelBot();
+    if(currentTurn())play(selectCandidate(choices,bot,profile,Math.random,ply,botSession));
+  }
+  function fallback(){
+    cancelBot();
+    if(!currentTurn())return;
+    // Keep playing if a browser blocks workers or a cached worker fails to load.
+    try{finish(analyzeBot({...request,ms:45}));}
+    catch(error){console.warn('Bot search unavailable',error);play(ranked(c,1)[0]);}
+  }
+  try{
+    const worker=new Worker(new URL('./bot-worker.js',import.meta.url),{type:'module'});
+    botWorker=worker;
+    worker.onmessage=({data})=>{if(worker===botWorker)finish(data);};
+    worker.onerror=event=>{event.preventDefault();if(worker===botWorker)fallback();};
+    botTimer=setTimeout(fallback,delay+500);
+    worker.postMessage(request);
+  }catch{fallback();}
 }
 function settingsFromUI(){return {variant:chosenVariant,minutes:Math.max(1,Number(document.querySelector('#minutes')?.value??prefs.minutes)),increment:Math.max(0,Number(document.querySelector('#increment')?.value??prefs.increment)),color:document.querySelector('#color')?.value??prefs.color,rated:chosenVariant!=='standard'?false:(document.querySelector('#rated')?.checked??prefs.rated)};}
-function start(m){resetGameEnd();queue=[];resetBoardMarkup();prefs={...prefs,...settingsFromUI()};savePrefs();clearTimeout(botTimer);localCaptured=[];mode=m;gameId=null;localVariant=m==='local'&&chosenVariant==='laser'?'standard':chosenVariant;botLaser=m==='bot'&&laserChoice?{w:{first:null,seen:false,active:false},b:{first:null,seen:false,active:false}}:null;botLaserPly=0;laserTargeting=false;botLaserEffect=null;c=new Chess();selected=null;analysis=null;reviewIndex=-1;localResult=null;clock={whiteMs:prefs.minutes*60000,blackMs:prefs.minutes*60000,increment:prefs.increment,updated:Date.now()};if(m==='bot'){activeBot=getBot(selectedBotId);botMessages=[];botSession=createBotSession();botOutcomeAnnounced=false;addBotSpeech('intro');}botSide=prefs.color==='black'?'w':prefs.color==='white'?'b':Math.random()<.5?'w':'b';flip=(m==='bot'&&botSide==='w')||(m==='local'&&prefs.flipBoard);navigate('game');scheduleBot();}
+function start(m){resetGameEnd();queue=[];resetBoardMarkup();prefs={...prefs,...settingsFromUI()};savePrefs();cancelBot();localCaptured=[];mode=m;gameId=null;localVariant=m==='local'&&chosenVariant==='laser'?'standard':chosenVariant;botLaser=m==='bot'&&laserChoice?{w:{first:null,seen:false,active:false},b:{first:null,seen:false,active:false}}:null;botLaserPly=0;laserTargeting=false;botLaserEffect=null;c=new Chess();selected=null;analysis=null;reviewIndex=-1;localResult=null;clock={whiteMs:prefs.minutes*60000,blackMs:prefs.minutes*60000,increment:prefs.increment,updated:Date.now()};if(m==='bot'){activeBot=getBot(selectedBotId);botMessages=[];botSession=createBotSession();botOutcomeAnnounced=false;addBotSpeech('intro');}botSide=prefs.color==='black'?'w':prefs.color==='white'?'b':Math.random()<.5?'w':'b';flip=(m==='bot'&&botSide==='w')||(m==='local'&&prefs.flipBoard);navigate('game');scheduleBot();}
 function navigate(p){
   if(!pages[p])p='home';
   if(p==='friends'&&page!=='friends')friendSearch='';
@@ -753,7 +785,7 @@ function navigate(p){
   if(p==='review'&&!analysis&&c.history().length)return analyze();
   if(p!=='review'&&analysis){analysis=null;reviewIndex=-1;}
   if(p==='spectate'){promotionMoves=null;queue=[];}
-  if(p.startsWith('variant-')){promotionMoves=null;queue=[];clearTimeout(botTimer);}
+  if(p.startsWith('variant-')){promotionMoves=null;queue=[];cancelBot();}
   page=p;
   const url=p==='spectate'&&watchRoomId?'/#/spectate/'+watchRoomId:p==='variant-room'&&customRoomId?'/#/variant-room/'+customRoomId:p==='game'&&mode==='online'&&gameId?`/game/${gameId}`:p==='waiting'&&activeChallengeId?`/challenge/${activeChallengeId}`:publicPath(p);
   if(location.pathname+location.hash!==url)history.pushState(null,'',url);
@@ -763,7 +795,7 @@ function navigate(p){
 function route(){
   const target=roomRoute();
   if(target.page==='spectate'){watchRoomId=target.id;watchFlip=watchMatch()?.botSide==='w';promotionMoves=null;queue=[];page='spectate';render();return;}
-  if(target.page==='variant-room'){promotionMoves=null;queue=[];clearTimeout(botTimer);customRoomId=target.id||null;customSelection=null;customPromotion=null;page='variant-room';render();return;}
+  if(target.page==='variant-room'){promotionMoves=null;queue=[];cancelBot();customRoomId=target.id||null;customSelection=null;customPromotion=null;page='variant-room';render();return;}
   if(target.page==='game'){
     if(gameId!==target.id||mode!=='online')openGame(target.id,{push:false});
     else if(page!=='game'){page='game';analysis=null;reviewIndex=-1;render();}
@@ -1214,7 +1246,7 @@ function customLocalStart(){
  const botMode=customMode==='bots',bot=getBot(selectedBotId),count=seatCount(customChoice);
  const roster=Array.from({length:count},(_,i)=>i===0?null:getBot(document.querySelector('#variant-bot-'+i)?.value||bot.id));
  const names=Array.from({length:count},(_,i)=>botMode?(i===0?'You':roster[i].name):customSeatLabel(customChoice,i));
- clearTimeout(botTimer);promotionMoves=null;queue=[];
+ cancelBot();promotionMoves=null;queue=[];
  customLocal=newVariantRoom(customChoice,names,customMinutes,customIncrement);customLocal.botMode=botMode;customLocal.botIds=botMode?roster.map(b=>b?.id||null):null;customLocal.botSessions=botMode?roster.map(b=>b?createBotSession():null):null;customLocal.botSpeech=botMode?roster.map(b=>b?botLine(b,'intro'):null):null;customLocal.nextBotAt=Date.now()+400;customLocal.botBoardCursor=0;customLocal.accepted=[...names];startVariantRoom(customLocal);customRoomId=null;customSelection=null;customPromotion=null;customCelebrated=null;navigate('variant-room');
 }
 async function customRequest(actionName,input={}){
@@ -1566,7 +1598,7 @@ async function handleDrawAction(request){
     const side=c.turn()==='w'?'white':'black';
     clock[side+'Ms']=Math.max(0,clock[side+'Ms']-(Date.now()-clock.updated));
   }
-  localDrawOffer=null;clearTimeout(botTimer);queue=[];promotionMoves=null;selected=null;localResult='draw';render();
+  localDrawOffer=null;cancelBot();queue=[];promotionMoves=null;selected=null;localResult='draw';render();
 }
 function boardLayout(kind='game'){if(mode==='online'&&!current()&&kind!=='preview'&&page==='game')return roomGate('game');const preview=kind!=='game'&&kind!=='review';const focus=kind==='game'&&(isFocusedMatch()||(gameEndUI.mate&&!gameEndUI.dismissed));return `<div class="play-grid ${preview?'mobile-play-preview':focus?'mobile-focused-match':''}"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('game',15)} ${preview?(page==='variants'?'CHESS VARIANTS':variantName(chosenVariant).toUpperCase()):page==='review'?'ANALYSIS BOARD':variantName(activeVariant()).toUpperCase()}</div>${!preview?pill(result()?'Finished':c.turn()==='w'?'White to move':'Black to move',result()?'':'green-text'):''}</div>${preview?`<div class="player preview-player">${userAvatar('Opponent')}<div><strong>Opponent</strong><small>Waiting for a challenge</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'white':'black')}<div class="board-shell ${!preview&&result()?`outcome-${resultPerspective().kind}`:''}">${boardView(!preview)}${preview?'':gameMateOverlay()+gameEndDialog()}</div>${preview?`<div class="player preview-player">${userAvatar(currentUserName()||'You')}<div><strong>${esc(currentUserName()||'You')}</strong><small>${getMe()?`${getMe().rating} Elo`:'Ready to play'}</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'black':'white')}${focus&&drawing?predictionPalette():''}${!preview?`<div class="below-board"><span>${result()?'Game over':queue.length?`${queue.length} / 5 queued`:premoveAllowed()?'Opponent’s turn':c.isCheck()?'Check!':`${c.turn()==='w'?'White':'Black'} to move`}</span>${focus&&!result()?predictionTools():''}${click('flip',`${ico('flip',16)} Flip`)}${mode==='online'&&gameId?click('copyGame',`${ico('friend',16)} Share`):''}${page!=='review'&&!result()&&(mode!=='online'||playerColor())?click('resign','Resign'):''}</div>`:''}</div>${focus&&!result()?mobileMatchActions():''}${preview?sidebarGamePanel(true):gamePanel()}</div>`;}
 function dashboard(){
@@ -2303,7 +2335,7 @@ case'flip':flip=!flip;return render();
 case'cancelPremove':return cancelQueue();
 case'drawArrows':drawing=!drawing;annotationDrag=null;selected=null;return render();
 case'clearMarks':resetBoardMarkup();return renderBoardMarkup();
-case'logout':closeWatchOnLogout();customRoomId=null;customLocal=null;customInvites.clear();customSelection=null;customPromotion=null;tournamentId=null;tournamentFriends.clear();localVariant='standard';selectGameVariant('standard');resetGameEnd();queue=[];resetBoardMarkup();token=null;state=null;refreshInvitationNotifications();localStorage.removeItem('rook-token');clearTimeout(botTimer);localCaptured=[];mode='local';gameId=null;botLaser=null;botLaserPly=0;laserTargeting=false;botLaserEffect=null;c=new Chess();analysis=null;selected=null;localResult=null;clock={whiteMs:600000,blackMs:600000,updated:Date.now(),increment:0};return navigate('home');
+case'logout':closeWatchOnLogout();customRoomId=null;customLocal=null;customInvites.clear();customSelection=null;customPromotion=null;tournamentId=null;tournamentFriends.clear();localVariant='standard';selectGameVariant('standard');resetGameEnd();queue=[];resetBoardMarkup();token=null;state=null;refreshInvitationNotifications();localStorage.removeItem('rook-token');cancelBot();localCaptured=[];mode='local';gameId=null;botLaser=null;botLaserPly=0;laserTargeting=false;botLaserEffect=null;c=new Chess();analysis=null;selected=null;localResult=null;clock={whiteMs:600000,blackMs:600000,updated:Date.now(),increment:0};return navigate('home');
 case'challenge':if(!getMe()){navigate('login');return;}if(!slug(targetDraft)){notice='Enter your friend’s username, or use Create invitation link.';return render();}return action('challenge',{target:slug(targetDraft),settings:settingsFromUI()});
 case'challengeLink':if(!getMe()){navigate('login');return;}return action('challenge',{settings:settingsFromUI()});
 case'copyGame':return copyRoomLink('game');

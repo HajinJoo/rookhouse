@@ -1,4 +1,3 @@
-import { openingMove } from './bot-openings.js';
 // Add a bot to this array and the picker automatically groups it by category.
 export const BOT_CATEGORIES=[
   "New to Chess",
@@ -23,9 +22,7 @@ export const BOTS=[
     "category": "New to Chess",
     "icon": "🌱",
     "color": "#506b45",
-    "tag": "Curious beginner",
-    "depth": 1,
-    "error": 0.95,
+    "tag": "Pushes pawns and misses recaptures",
     "style": "random",
     "delay": 650,
     "lines": {
@@ -44,9 +41,7 @@ export const BOTS=[
     "category": "New to Chess",
     "icon": "🐱",
     "color": "#926746",
-    "tag": "Playful explorer",
-    "depth": 1,
-    "error": 0.75,
+    "tag": "Loves early knight jumps",
     "style": "random",
     "delay": 700,
     "lines": {
@@ -65,9 +60,7 @@ export const BOTS=[
     "category": "New to Chess",
     "icon": "🐣",
     "color": "#8e773f",
-    "tag": "Eager learner",
-    "depth": 1,
-    "error": 0.55,
+    "tag": "Fights for the center",
     "style": "center",
     "delay": 680,
     "lines": {
@@ -86,9 +79,7 @@ export const BOTS=[
     "category": "Beginner",
     "icon": "🦊",
     "color": "#9a523b",
-    "tag": "Sneaky opportunist",
-    "depth": 2,
-    "error": 0.52,
+    "tag": "Grabs loose pieces",
     "style": "capture",
     "delay": 760,
     "lines": {
@@ -107,9 +98,7 @@ export const BOTS=[
     "category": "Beginner",
     "icon": "🐻",
     "color": "#795a48",
-    "tag": "Careful and friendly",
-    "depth": 2,
-    "error": 0.4,
+    "tag": "Castles early and guards the king",
     "style": "safe",
     "delay": 850,
     "lines": {
@@ -128,9 +117,7 @@ export const BOTS=[
     "category": "Intermediate",
     "icon": "🎧",
     "color": "#4b638a",
-    "tag": "Fast-paced tactics",
-    "depth": 2,
-    "error": 0.28,
+    "tag": "Looks for checks and captures",
     "style": "attack",
     "delay": 430,
     "lines": {
@@ -149,9 +136,7 @@ export const BOTS=[
     "category": "Intermediate",
     "icon": "🦉",
     "color": "#675a90",
-    "tag": "Thoughtful defender",
-    "depth": 2,
-    "error": 0.18,
+    "tag": "Protects the king and checks trades",
     "style": "safe",
     "delay": 950,
     "lines": {
@@ -170,9 +155,7 @@ export const BOTS=[
     "category": "Advanced",
     "icon": "🗻",
     "color": "#426b79",
-    "tag": "Positional planner",
-    "depth": 2,
-    "error": 0.09,
+    "tag": "Builds a strong pawn center",
     "style": "center",
     "delay": 950,
     "lines": {
@@ -191,9 +174,7 @@ export const BOTS=[
     "category": "Advanced",
     "icon": "🔥",
     "color": "#9c4338",
-    "tag": "Aggressive attacker",
-    "depth": 3,
-    "error": 0.08,
+    "tag": "Brings pieces toward your king",
     "style": "attack",
     "delay": 800,
     "lines": {
@@ -212,9 +193,7 @@ export const BOTS=[
     "category": "Master",
     "icon": "🧙",
     "color": "#586b50",
-    "tag": "Patient strategist",
-    "depth": 3,
-    "error": 0.03,
+    "tag": "Targets weak pawn structures",
     "style": "safe",
     "delay": 1100,
     "lines": {
@@ -234,8 +213,6 @@ export const BOTS=[
     "icon": "🌌",
     "color": "#454c84",
     "tag": "Precise calculator",
-    "depth": 3,
-    "error": 0,
     "style": "best",
     "delay": 1050,
     "lines": {
@@ -254,9 +231,7 @@ export const BOTS=[
     "category": "Adaptive",
     "icon": "🪞",
     "color": "#446e75",
-    "tag": "Adjusts to the position",
-    "depth": 2,
-    "error": 0.2,
+    "tag": "Looks deeper when behind",
     "style": "adaptive",
     "delay": 700,
     "lines": {
@@ -275,9 +250,7 @@ export const BOTS=[
     "category": "Adaptive",
     "icon": "🪐",
     "color": "#755d92",
-    "tag": "Variable pressure",
-    "depth": 2,
-    "error": 0.14,
+    "tag": "Eases off with a material lead",
     "style": "adaptive",
     "delay": 880,
     "lines": {
@@ -296,9 +269,7 @@ export const BOTS=[
     "category": "Athletes",
     "icon": "🏃",
     "color": "#477652",
-    "tag": "Speed and initiative",
-    "depth": 2,
-    "error": 0.35,
+    "tag": "Develops quickly and gives checks",
     "style": "attack",
     "delay": 400,
     "lines": {
@@ -317,9 +288,7 @@ export const BOTS=[
     "category": "Athletes",
     "icon": "🎾",
     "color": "#6c813d",
-    "tag": "Counterattacking athlete",
-    "depth": 2,
-    "error": 0.16,
+    "tag": "Favors checks and recaptures",
     "style": "capture",
     "delay": 640,
     "lines": {
@@ -338,9 +307,7 @@ export const BOTS=[
     "category": "Musicians",
     "icon": "🎷",
     "color": "#a07943",
-    "tag": "Improvises",
-    "depth": 2,
-    "error": 0.4,
+    "tag": "Plays gambits and takes chances",
     "style": "random",
     "delay": 720,
     "lines": {
@@ -359,9 +326,7 @@ export const BOTS=[
     "category": "Musicians",
     "icon": "🎹",
     "color": "#655779",
-    "tag": "Methodical composer",
-    "depth": 2,
-    "error": 0.08,
+    "tag": "Develops pieces before attacking",
     "style": "center",
     "delay": 950,
     "lines": {
@@ -380,9 +345,7 @@ export const BOTS=[
     "category": "Creators",
     "icon": "👾",
     "color": "#526b89",
-    "tag": "Experimental tactics",
-    "depth": 2,
-    "error": 0.24,
+    "tag": "Looks for active knight moves",
     "style": "attack",
     "delay": 580,
     "lines": {
@@ -401,9 +364,7 @@ export const BOTS=[
     "category": "Creators",
     "icon": "🎨",
     "color": "#9c625f",
-    "tag": "Creative openings",
-    "depth": 1,
-    "error": 0.48,
+    "tag": "Starts on the flanks",
     "style": "center",
     "delay": 850,
     "lines": {
@@ -422,9 +383,7 @@ export const BOTS=[
     "category": "Top Players",
     "icon": "👑",
     "color": "#947243",
-    "tag": "Disciplined champion",
-    "depth": 3,
-    "error": 0.02,
+    "tag": "Values a safe king and sound trades",
     "style": "best",
     "delay": 1050,
     "lines": {
@@ -444,8 +403,6 @@ export const BOTS=[
     "icon": "🏀",
     "color": "#8c5745",
     "tag": "The rook enthusiast",
-    "depth": 1,
-    "error": 0.88,
     "style": "random",
     "delay": 740,
     "lines": {
@@ -465,8 +422,6 @@ export const BOTS=[
     "icon": "🍗",
     "color": "#a74934",
     "tag": "Opening first, chaos later",
-    "depth": 2,
-    "error": 1,
     "style": "worst",
     "delay": 690,
     "lines": {
@@ -486,8 +441,6 @@ export const BOTS=[
     "icon": "🍗",
     "color": "#a74934",
     "tag": "Alien Gambit specialist",
-    "depth": 3,
-    "error": 0,
     "style": "best",
     "delay": 690,
     "lines": {
@@ -507,9 +460,7 @@ export const BOTS=[
     "category": "Visualization",
     "icon": "🔮",
     "color": "#6b548b",
-    "tag": "Pattern-focused",
-    "depth": 2,
-    "error": 0.18,
+    "tag": "Favors the bishop pair",
     "style": "center",
     "delay": 850,
     "lines": {
@@ -528,9 +479,7 @@ export const BOTS=[
     "category": "Engine",
     "icon": "⚙️",
     "color": "#4c646a",
-    "tag": "Deterministic search",
-    "depth": 3,
-    "error": 0,
+    "tag": "Calculates forcing lines",
     "style": "best",
     "delay": 550,
     "lines": {
@@ -550,8 +499,6 @@ export const BOTS=[
     "icon": "🤖",
     "color": "#52647e",
     "tag": "Tactical search",
-    "depth": 3,
-    "error": 0.05,
     "style": "capture",
     "delay": 650,
     "lines": {
@@ -570,8 +517,6 @@ export const BOTS=[
   "category": "Personalities",
   "color": "#777b7d",
   "tag": "Tactical ideas, occasional big mistakes",
-  "depth": 3,
-  "error": 0.35,
   "style": "tactical-blunders",
   "delay": 850,
   "lines": {
@@ -590,8 +535,6 @@ export const BOTS=[
   "category": "Personalities",
   "color": "#303030",
   "tag": "Unpredictable gambit enthusiast",
-  "depth": 1,
-  "error": 0.85,
   "style": "random",
   "delay": 760,
   "lines": {
@@ -619,39 +562,4 @@ export function botLine(bot,event,move,advantage=0,random=Math.random){
 // are attempted when suitable legal alternatives exist; short games may end first.
 export function createBotSession(random=Math.random){
   return {turns:0,blunders:0,opening:null,bookClosed:false,targets:[5+Math.floor(random()*5),13+Math.floor(random()*8)]};
-}
-export function chooseBotMove(bot,game,ranked,random=Math.random,ply=game.history().length,session=null,variant='standard'){
-  const book=openingMove(bot,game,session,random,variant,ply);
-  if(book)return book;
-  const list=ranked(game,bot.style==='worst'&&ply<6?2:bot.depth);
-  if(!list.length)return null;
-  if(bot.style==='worst')return ply<6?list[0]:list.at(-1);
-  if(bot.style==='tactical-blunders'){
-    const turn=session?++session.turns:Math.floor(ply/2)+1;
-    const best=list[0];
-    if(best.score>=99000)return best;
-    const due=session&&session.blunders<session.targets.length&&turn>=session.targets[session.blunders];
-    if(due){
-      const errors=list.filter(m=>best.score-m.score>=250&&best.score-m.score<=1200&&m.score> -99000);
-      if(errors.length){session.blunders++;return errors[Math.floor(random()*errors.length)];}
-    }
-    const reasonable=list.filter(m=>best.score-m.score<=120);
-    return random()<bot.error?reasonable[Math.floor(random()*reasonable.length)]:best;
-  }
-  let error=bot.error;
-  if(bot.style==='adaptive')error=list[0].score>350?Math.max(error,.65):list[0].score< -250?.03:error;
-  if(random()<error){
-    const range=bot.elo<=450?list.length:Math.min(list.length,Math.max(2,Math.ceil(list.length/3)));
-    return list[Math.floor(random()*range)];
-  }
-  const legal=game.moves({verbose:true});
-  const scored=list.map(m=>{
-    const v=legal.find(x=>x.san===m.san);let bonus=0;
-    if(bot.style==='capture'&&v?.captured)bonus+=25;
-    if(bot.style==='attack'){if(v?.captured)bonus+=16;if(/[+#]/.test(m.san))bonus+=28;}
-    if(bot.style==='center'&&/^[c-f][3-6]$/.test(m.to))bonus+=16;
-    if(bot.style==='safe'&&v?.piece==='k'&&!v.flags?.includes('k')&&!v.flags?.includes('q'))bonus-=18;
-    return {move:m,score:m.score+bonus};
-  }).sort((a,b)=>b.score-a.score);
-  return scored[0].move;
 }

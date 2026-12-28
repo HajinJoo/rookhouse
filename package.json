@@ -8,7 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "chess.js": "^1.4.0",
+    "chess.js": "1.4.0",
     "@supabase/supabase-js": "^2.49.0",
     "vite": "^6.1.0"
   },
