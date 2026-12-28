@@ -230,12 +230,12 @@ function variantPreference(game,index,x,profile){
   default:return 0;
  }
 }
-export function botMove(game,index,rand=Math.random,bot={id:'tempo',elo:900,style:'center'},session=null){
+export function botMove(game,index,rand=Math.random,bot={id:'tempo',elo:900,style:'center'},session=null,effort=1){
  if(game.result)return null;
  const b=game.boards[index],moves=legalMoves(b);if(!moves.length)return null;
  const teamId=globalTeam(game,index,b.turn),ply=game.log.filter(x=>x.board===index).length;
  const profile=profileFor(bot,botStatic(game,teamId));
- const depth=Math.min(3,profile.depth);
+ const depth=Math.max(1,Math.min(3,profile.depth)-(effort<.48?1:0));
  const opts=orderedBotMoves(game,index,teamId,moves);
  for(const x of opts){
   const replies=legalMoves(x.next.boards[index]),end=botTerminal(x.next,index,teamId,b.turn,replies);
@@ -246,7 +246,7 @@ export function botMove(game,index,rand=Math.random,bot={id:'tempo',elo:900,styl
  opts.sort((a,c)=>c.score-a.score);
  // Compare equally searched moves. Keep all terminal outcomes, including
  // wins from unusual variant rules, regardless of the candidate cutoff.
- const width=Math.min(10,3+Math.floor(Math.sqrt(profile.nodes)/38));
+ const width=Math.min(10,3+Math.floor(Math.sqrt(profile.nodes*Math.max(.15,Math.min(1,effort)))/38));
  const shortlist=depth===1?opts:opts.filter((x,i)=>i<width||x.terminal);
  for(const x of shortlist){
   if(x.terminal||depth===1)continue;

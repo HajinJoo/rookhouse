@@ -8,6 +8,7 @@ import { BOTS, BOT_CATEGORIES, getBot, botLine, createBotSession } from './bots.
 import { botArtwork } from './bot-art.js';
 import { analyzeBot } from './bot-search.js';
 import { selectCandidate } from './bot-profiles.js';
+import { thinkTime, ponderDecision, usePlan } from './bot-timing.js';
 import { openingProfile, openingMove } from './bot-openings.js';
 import { VARIANTS, variantById, normalizeVariant, modeOutcome, checkCount, laserTargetError } from './variants.js';
 import { tournamentSizes, tournamentBracketSize, tournamentStandings } from './tournament.js';
@@ -708,9 +709,9 @@ async function loadRoom(){
 }
 function result(){return mode==='online'?current()?.result:localResult||modeOutcome(activeVariant(),c);}
 function timeText(ms){const s=Math.max(0,Math.ceil(ms/1000));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;}
-function updateClocks(){const started=mode==='bot'&&botLaser?botLaserPly>0:c.history().length>0;if(!result()&&mode!=='online'&&started){const side=c.turn()==='w'?'white':'black';if(clock[side+'Ms']-(Date.now()-clock.updated)<=0){localResult=side==='white'?'black':'white';render();}}for(const side of ['white','black']){const el=document.querySelector('#clock-'+side);if(el){let ms=clock[side+'Ms'];if(!result()&&(mode==='online'||started)&&c.turn()===(side==='white'?'w':'b'))ms-=Date.now()-clock.updated;el.textContent=timeText(ms);el.classList.toggle('danger',ms<30000);}}}
+function updateClocks(){const started=mode==='bot'&&botLaser?botLaserPly>0:c.history().length>0;if(!result()&&mode!=='online'&&started){const side=c.turn()==='w'?'white':'black';if(clock[side+'Ms']-(Date.now()-clock.updated)<=0){clock[side+'Ms']=0;if(mode==='bot')cancelBot();localResult=side==='white'?'black':'white';render();}}for(const side of ['white','black']){const el=document.querySelector('#clock-'+side);if(el){let ms=clock[side+'Ms'];if(!result()&&(mode==='online'||started)&&c.turn()===(side==='white'?'w':'b'))ms-=Date.now()-clock.updated;el.textContent=timeText(ms);el.classList.toggle('danger',ms<30000);}}}
 function localMove(move,premoved=false){const side=c.turn()==='w'?'white':'black';const started=mode==='bot'&&botLaser?botLaserPly>0:c.history().length>0;
-if(started){const remaining=clock[side+'Ms']-(premoved?PREMOVE_MS:Date.now()-clock.updated);if(remaining<=0){clock[side+'Ms']=0;localResult=side==='white'?'black':'white';render();return;}clock[side+'Ms']=remaining;}
+if(started){const remaining=clock[side+'Ms']-(premoved?PREMOVE_MS:Date.now()-clock.updated);if(remaining<=0){clock[side+'Ms']=0;if(mode==='bot')cancelBot();localResult=side==='white'?'black':'white';render();return;}clock[side+'Ms']=remaining;}
 const m=c.move(move);if(localDrawOffer&&localDrawOffer.from!==side)localDrawOffer=null;if(m.captured)localCaptured.push({color:m.color,captured:m.captured});if(mode==='bot')addBotSpeech(m.captured?'capture':'move',m);if(mode==='bot'&&botLaser){trackBotLaserPawn(m);botLaserPly++;laserTargeting=false;}clock[side+'Ms']+=clock.increment*1000;clock.updated=Date.now();selected=null;render();scheduleBot();if(mode==='bot'&&queue.length)playBotQueue();}
 function addBotSpeech(event,move){
   if(mode!=='bot')return;
@@ -730,40 +731,85 @@ function cancelBot(){
   clearTimeout(botTimer);
   botWorker?.terminate();
   botWorker=null;
+  if(botSession)botSession.plan=null;
+}
+
+function botClockLeft(){
+  const side=botSide==='w'?'white':'black';
+  const started=botLaser?botLaserPly>0:c.history().length>0;
+  return Math.max(0,clock[side+'Ms']-(started&&c.turn()===botSide?Math.max(0,Date.now()-clock.updated):0));
+}
+
+function startPonder(){
+  // Special variants have different winning conditions; do not apply
+  // standard-chess predictions to them.
+  if(activeVariant()!=='standard'||!botSession)return;
+  if(!botSession.bookClosed&&c.history().length<openingProfile(activeBot).limit)return;
+  const advantage=(botSide==='w'?1:-1)*evaluate(c);
+  const remaining=botClockLeft();
+  const decision=ponderDecision({bot:activeBot,remaining,advantage});
+  if(!decision)return;
+  const fen=c.fen(),serial=matchSerial,session=botSession;
+  try{
+    const worker=new Worker(new URL('./bot-worker.js',import.meta.url),{type:'module'});
+    botWorker=worker;
+    worker.onmessage=({data})=>{
+      if(worker!==botWorker)return;
+      worker.terminate();botWorker=null;
+      if(data&&serial===matchSerial&&mode==='bot'&&c.fen()===fen&&!result()&&botSession===session)
+        session.plan={...decision,...data};
+    };
+    worker.onerror=event=>{
+      event.preventDefault();
+      if(worker===botWorker)cancelBot();
+    };
+    worker.postMessage({ponder:true,fen,bot:activeBot,counts:c._positionCount,ms:remaining<12000?240:550,lastTo:c.history({verbose:true}).at(-1)?.to});
+  }catch{cancelBot();}
 }
 
 function scheduleBot(){
+  const plan=botSession?.plan;
   cancelBot();
-  if(mode!=='bot'||c.turn()!==botSide||result())return;
+  if(mode!=='bot'||result())return;
+  if(c.turn()!==botSide){startPonder();return;}
   const serial=matchSerial,bot=activeBot,fen=c.fen(),variant=activeVariant();
   const ply=botLaser?botLaserPly:c.history().length;
   const currentTurn=()=>mode==='bot'&&serial===matchSerial&&c.turn()===botSide&&c.fen()===fen&&!result();
-  const remaining=clock[botSide==='w'?'whiteMs':'blackMs'];
-  const delay=botLaser?Math.max(800,bot.delay):Math.min(bot.delay,Math.max(75,remaining/20));
-  const ready=performance.now()+delay;
-  function play(move){
+  const remaining=botClockLeft(),startedAt=performance.now();
+  const legal=c.moves({verbose:true}),history=c.history({verbose:true});
+  const prepared=variant==='standard'?usePlan(plan,fen,legal):null;
+  const book=openingMove(bot,c,botSession,Math.random,variant,ply);
+  const advantage=(botSide==='w'?1:-1)*evaluate(c);
+  const timing=thinkTime({bot,remaining,increment:clock.increment,ply,advantage,book:!!book,checked:c.isCheck(),captures:legal.filter(m=>m.captured).length,legalCount:legal.length,unexpected:!!plan&&!prepared});
+  function play(move,wait=timing.waitMs){
     botTimer=setTimeout(()=>{
       if(!currentTurn())return;
-      const legal=c.moves({verbose:true});
-      const checked=legal.find(m=>m.from===move?.from&&m.to===move.to&&m.promotion===move.promotion);
-      if(legal.length)localMove(checked||legal[0]);
-    },Math.max(0,ready-performance.now()));
+      const valid=c.moves({verbose:true}).find(m=>m.from===move?.from&&m.to===move.to&&m.promotion===move.promotion);
+      if(valid)localMove(valid);
+      else if(legal.length)localMove(legal[0]);
+    },Math.max(0,startedAt+wait-performance.now()));
   }
-  const book=openingMove(bot,c,botSession,Math.random,variant,ply);
   if(book)return play(book);
+  // A genuinely prepared response can be nearly instant. Do not grant a
+  // free clock move; localMove deducts the real elapsed time.
+  if(prepared)return play(prepared.move,135+Math.random()*140);
   const request={
-    fen,bot,variant,ms:Math.max(25,delay-55),
+    fen,bot,variant,ms:timing.searchMs,effort:timing.effort,
     checks:variant==='threecheck'?checkCount(c):undefined,
-    counts:c._positionCount,lastTo:c.history({verbose:true}).at(-1)?.to
+    counts:c._positionCount,lastTo:history.at(-1)?.to
   };
   function finish({choices,profile}){
     cancelBot();
-    if(currentTurn())play(selectCandidate(choices,bot,profile,Math.random,ply,botSession));
+    if(!currentTurn())return;
+    const move=selectCandidate(choices,bot,profile,Math.random,ply,botSession);
+    const last=history.at(-1);
+    const recapture=last?.captured&&move?.to===last.to&&legal.some(m=>m.from===move.from&&m.to===move.to&&m.captured);
+    const quick=recapture&&bot.elo>=750&&advantage>=-150&&move.score>=-150&&!c.isCheck();
+    play(move,quick?Math.max(280,timing.waitMs*.53):timing.waitMs);
   }
   function fallback(){
     cancelBot();
     if(!currentTurn())return;
-    // Keep playing if a browser blocks workers or a cached worker fails to load.
     try{finish(analyzeBot({...request,ms:45}));}
     catch(error){console.warn('Bot search unavailable',error);play(ranked(c,1)[0]);}
   }
@@ -772,7 +818,7 @@ function scheduleBot(){
     botWorker=worker;
     worker.onmessage=({data})=>{if(worker===botWorker)finish(data);};
     worker.onerror=event=>{event.preventDefault();if(worker===botWorker)fallback();};
-    botTimer=setTimeout(fallback,delay+500);
+    botTimer=setTimeout(fallback,timing.waitMs+300);
     worker.postMessage(request);
   }catch{fallback();}
 }
@@ -1247,7 +1293,7 @@ function customLocalStart(){
  const roster=Array.from({length:count},(_,i)=>i===0?null:getBot(document.querySelector('#variant-bot-'+i)?.value||bot.id));
  const names=Array.from({length:count},(_,i)=>botMode?(i===0?'You':roster[i].name):customSeatLabel(customChoice,i));
  cancelBot();promotionMoves=null;queue=[];
- customLocal=newVariantRoom(customChoice,names,customMinutes,customIncrement);customLocal.botMode=botMode;customLocal.botIds=botMode?roster.map(b=>b?.id||null):null;customLocal.botSessions=botMode?roster.map(b=>b?createBotSession():null):null;customLocal.botSpeech=botMode?roster.map(b=>b?botLine(b,'intro'):null):null;customLocal.nextBotAt=Date.now()+400;customLocal.botBoardCursor=0;customLocal.accepted=[...names];startVariantRoom(customLocal);customRoomId=null;customSelection=null;customPromotion=null;customCelebrated=null;navigate('variant-room');
+ customLocal=newVariantRoom(customChoice,names,customMinutes,customIncrement);customLocal.botMode=botMode;customLocal.botIds=botMode?roster.map(b=>b?.id||null):null;customLocal.botSessions=botMode?roster.map(b=>b?createBotSession():null):null;customLocal.botSpeech=botMode?roster.map(b=>b?botLine(b,'intro'):null):null;customLocal.botTurns={};customLocal.botBoardCursor=0;customLocal.accepted=[...names];startVariantRoom(customLocal);customRoomId=null;customSelection=null;customPromotion=null;customCelebrated=null;navigate('variant-room');
 }
 async function customRequest(actionName,input={}){
  if(customBusy)return;
@@ -1306,9 +1352,17 @@ function runCustomBots(){
   const i=((room.botBoardCursor||0)+offset)%room.position.boards.length;
   const board=room.position.boards[i],seat=boardSeat(room,i,board.turn);
   if(seat===0||customPromotion?.board===i)continue;
-  if(Date.now()<(room.nextBotAt||0))return;
   const bot=getBot(room.botIds?.[seat]||selectedBotId),session=room.botSessions?.[seat];
-  const move=customBotMove(room.position,i,Math.random,bot,session);
+  const token=room.updated[i]+':'+seat+':'+room.position.log.filter(x=>x.board===i).length;
+  room.botTurns??={};
+  let pending=room.botTurns[i];
+  if(!pending||pending.token!==token){
+   const timing=thinkTime({bot,remaining:variantRemaining(room,seat),increment:room.increment,advantage:variantBotScore(room.position,i,board.turn),legalCount:customLegal(board).length,checked:customChecked(board,board.turn)});
+   pending=room.botTurns[i]={token,at:Date.now()+timing.waitMs,effort:timing.effort};
+  }
+  if(Date.now()<pending.at)continue;
+  delete room.botTurns[i];
+  const move=customBotMove(room.position,i,Math.random,bot,session,pending.effort);
   if(!move)continue;
   try{
    const role=move.drop||board.cells[move.from]?.r;
@@ -1321,7 +1375,6 @@ function runCustomBots(){
    }
    }catch(e){notice=e.message;}
   room.botBoardCursor=(i+1)%room.position.boards.length;
-  room.nextBotAt=Date.now()+bot.delay;
   render();customCelebrateIfWon();return;
  }
 }
@@ -2346,7 +2399,7 @@ case'drawOffer':return handleDrawAction('draw_offer');
 case'drawAccept':return handleDrawAction('draw_accept');
 case'drawDecline':return handleDrawAction('draw_decline');
 case'drawCancel':return handleDrawAction('draw_cancel');
-case'resign':if(drawBusy)return;if(mode==='online'&&!playerColor())return;queue=[];resetBoardMarkup();if(result())return;if(mode==='online')return action('resign',{game:gameId});localResult=mode==='bot'?(botSide==='w'?'white':'black'):c.turn()==='w'?'black':'white';return render();
+case'resign':if(drawBusy)return;if(mode==='online'&&!playerColor())return;queue=[];resetBoardMarkup();if(result())return;if(mode==='online')return action('resign',{game:gameId});if(mode==='bot')cancelBot();localResult=mode==='bot'?(botSide==='w'?'white':'black'):c.turn()==='w'?'black':'white';return render();
 case'dismissGameEnd':gameEndUI.dismissed=true;return render();
 case'openGameEnd':if(!result())return;gameEndUI.dismissed=false;if(gameEndUI.revealing)return finishMateReveal(gameEndRun);return render();
 case'review':return analyze();
@@ -2598,7 +2651,7 @@ function celebrate(){if(!prefs.animations||prefs.reduceFlash)return;const root=a
 route();
 setInterval(()=>{if(page==='spectate')updateWatchClocks();else if(page==='variant-room')updateCustomClocks();else updateClocks();updateChallengeTimer();},250);
 setInterval(()=>void publishWatchTick(),850);
-setInterval(()=>{if(page==='variant-room')runCustomBots();},700);
+setInterval(()=>{if(page==='variant-room')runCustomBots();},100);
 // Polling does not need a persistent server process and works with Vercel functions.
 // Guard overlapping requests and automatically enter games accepted by another player.
 setInterval(async()=>{
