@@ -138,6 +138,7 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets
       document.body.append(drag.ghost);
       drag.source.classList.add('board-drag-source');
       drag.board.classList.add('is-piece-dragging');
+      drag.board.dispatchEvent(new Event('rook-lift',{bubbles:true}));
       try{drag.board.setPointerCapture(drag.id);}catch{}
     }
     event.preventDefault();

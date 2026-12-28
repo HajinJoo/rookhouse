@@ -1,3 +1,4 @@
+import {matchStyle} from '../src/match-style.js';
 import { createClient } from '@supabase/supabase-js';
 import { saveQueue, ownQueues, playQueuedReply } from '../src/online-premoves.js';
 import { Chess } from 'chess.js';
@@ -211,7 +212,7 @@ export default async function handler(req, res) {
               id: gameId, challengeId: challenge, createdAt: Date.now(),
               white, black: white === invite.from ? me.name : invite.from,
               moves: [], whiteMs: invite.minutes * 60000, blackMs: invite.minutes * 60000,
-              increment: invite.increment, rated: normalizeVariant(invite.variant)==='standard'&&invite.rated, variant:normalizeVariant(invite.variant), ...(invite.variant==='laser'?{laser:laserInitial(),fen:new Chess().fen(),effect:null,effects:[]}:{}), updated: Date.now(), result: null
+              increment: invite.increment, rated: normalizeVariant(invite.variant)==='standard'&&invite.rated, variant:normalizeVariant(invite.variant), ...(invite.variant==='laser'?{laser:laserInitial(),fen:new Chess().fen(),effect:null,effects:[]}:{}), updated: Date.now()+1700, result: null
             };
             reply.game = gameId;
           }
@@ -228,7 +229,7 @@ export default async function handler(req, res) {
             else if(drawActions.includes(action)){
               if(applyDrawAction(match,me.name,action,drawOffer,id)){
                 const turn=match.moves.length%2?'black':'white',now=Date.now();
-                match[turn+'Ms']=Math.max(0,match[turn+'Ms']-(now-match.updated));
+                match[turn+'Ms']=Math.max(0,match[turn+'Ms']-Math.max(0,now-match.updated));
                 match.updated=now;
                 finish(state,match,'draw');
               }
@@ -238,7 +239,7 @@ export default async function handler(req, res) {
               if ((match.moves.length % 2 ? 'black' : 'white') !== side) fail('Not your turn');
               const position = chessFor(match);
               const played = position.move(move);
-              match[side + 'Ms'] = Math.max(0, match[side + 'Ms'] - (Date.now() - match.updated)) + match.increment * 1000;
+              match[side + 'Ms'] = Math.max(0, match[side + 'Ms'] - Math.max(0,Date.now() - match.updated)) + match.increment * 1000;
               match.moves.push(played.san);
               clearDrawOfferOnMove(match,me.name);
               if(match.variant==='laser'){trackLaserPawn(match,played);match.fen=position.fen();}
@@ -264,11 +265,23 @@ export default async function handler(req, res) {
       const presenceNow=Date.now();
       // Existing authenticated polling doubles as a heartbeat. Keep CAS writes sparse.
       if (touchPresence(me,presenceNow)) dirty=true;
+      if(req.body?.style){
+        const style=matchStyle(req.body.style);
+        if(JSON.stringify(me.style)!==JSON.stringify(style)){me.style=style;dirty=true;}
+      }
       if(pruneBotWatches(state,presenceNow))dirty=true;
       reply.botWatches=visibleBotWatches(state,me,presenceNow);
       reply.me = publicUser(me,presenceNow);
       reply.friendRequests = visibleFriendRequests(state,me);
-      reply.players = Object.values(state.users).map(user => ({ name: user.name, rating: user.rating, online:isOnline(user,presenceNow) }));
+      // Only participants need one another's match visuals.
+      const peers=new Set();
+      for(const g of Object.values(state.games)){
+        if((!g.result||presenceNow-g.updated<30000)&&(g.white===me.name||g.black===me.name))peers.add(g.white===me.name?g.black:g.white);
+      }
+      for(const room of Object.values(state.variantRooms)){
+        if((room.status==='running'||room.updated?.some(t=>presenceNow-t<30000))&&room.players.includes(me.name))room.players.forEach(n=>peers.add(n));
+      }
+      reply.players = Object.values(state.users).map(user => ({ name: user.name, rating: user.rating, online:isOnline(user,presenceNow), ...(peers.has(user.name)?{style:matchStyle(user.style)}:{}) }));
       reply.tournaments=Object.values(state.tournaments).filter(t=>t.players.includes(me.name));
       reply.variantRooms=Object.values(state.variantRooms).filter(r=>r.players.includes(me.name));
       // Keep invitation rooms private. Friends receive a read-only snapshot of

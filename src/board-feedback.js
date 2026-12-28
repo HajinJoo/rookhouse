@@ -1,5 +1,13 @@
 // Short synthesized cues keep live games readable without competing with other audio.
 const cues = {
+  focus:[[0,390,885,.12,.018]],
+  pulse:[[0,330,690,.09,.02],[.065,480,810,.09,.012]],
+  slide:[[0,140,435,.2,.026],[.14,380,160,.16,.012]],
+  orbit:[[0,280,1240,.24,.019],[.28,940,380,.25,.019],[.49,640,870,.13,.01]],
+  swords:[[0,240,85,.16,.036],[0,1820,1340,.27,.019],[.008,2780,2250,.19,.012]],
+  shatter:[[0,1220,760,.09,.023],[.032,1890,810,.14,.014],[.06,820,400,.14,.013]],
+  burst:[[0,245,48,.23,.061],[.008,500,72,.095,.027]],
+  ascend:[[0,590,1120,.24,.018],[.07,850,1550,.36,.012]],
   select: [[0, 630, 540, .038, .016]],
   deselect: [[0, 440, 380, .032, .009]],
   move: [[0, 490, 245, .075, .033]],
@@ -133,12 +141,41 @@ function capturedVisual(board,piece) {
   const ghost=clonePieceVisual(piece,rect);
   return {ghost,rect};
 }
-function showCapture(board,capture,delay) {
+export function captureArt(ghost,style,delay=0){
+ if(!['shatter','ascend','burst'].includes(style))return false;
+ const run=(el,frames,duration)=>el.animate(frames,{delay,duration,easing:'cubic-bezier(.18,.72,.3,1)',fill:'both'}).finished.catch(()=>{}).finally(()=>el.remove());
+ if(style==='shatter'){
+  for(let i=0;i<9;i++){
+   const bit=ghost.cloneNode(false),x=i%3,y=Math.floor(i/3);
+   const point=(u,v)=>[
+    u*100/3+(u===1||u===2?Math.sin(9*u+4*v)*10:0),
+    v*100/3+(v===1||v===2?Math.cos(5*u+v)*11:0)
+   ].map(n=>n+'%').join(' ');
+   bit.style.clipPath='polygon('+[point(x,y),point(x+1,y),point(x+1,y+1),point(x,y+1)].join(',')+')';
+   ghost.after(bit);
+   run(bit,[{transform:'none',opacity:1},{transform:`translate(${(x-1)*45+y*5}%,${y*42-34}%) rotate(${i*11-39}deg)`,opacity:0}],280+i*9);
+  }
+  ghost.remove();
+ }else{
+  const rise=style==='ascend';
+  run(ghost,rise?[{opacity:1},{filter:'brightness(2) drop-shadow(0 0 6px #fff4bc)',opacity:.94,offset:.35},{transform:'translateY(-105%) scale(.68)',opacity:0}]:[{opacity:1},{transform:'scale(1.34)',filter:'brightness(3)',opacity:0}],rise?470:185);
+  for(let i=0;i<12;i++){
+   const dot=document.createElement('i'),a=i*Math.PI/6;
+   const d=parseFloat(ghost.style.width),r=d*(.44+.32*(i%3)/2);
+   Object.assign(dot.style,{position:'absolute',pointerEvents:'none',zIndex:8,background:rise?'#fffada':i%2?'#ffb456':'#fff0a6',borderRadius:'50%',width:d*.085+'px',height:d*.085+'px',left:parseFloat(ghost.style.left)+d*.48+'px',top:parseFloat(ghost.style.top)+d*.48+'px'});
+   ghost.after(dot);
+   run(dot,[{opacity:0},{opacity:1,offset:.16},{opacity:0,transform:`translate(${r*Math.cos(a)}px,${rise?-d*(.6+i*.07):r*Math.sin(a)}px) scale(.35)`}],rise?480:325);
+  }
+ }
+ return true;
+}
+function showCapture(board,capture,delay,style) {
   if(!capture)return;
   const {ghost,rect}=capture, p=boardCoords(board,rect);
   ghost.classList.add('board-capture-ghost');
   Object.assign(ghost.style,{left:p.left+'px',top:p.top+'px',width:p.width+'px',height:p.height+'px'});
   board.append(ghost);
+  if(captureArt(ghost,style,delay))return;
   const animation=ghost.animate([
     {transform:'translate(0,0) rotate(0deg)',opacity:1},
     {transform:'translate(-3%,-2%) rotate(-3deg)',opacity:.97,offset:.18},
@@ -170,7 +207,7 @@ function glide(piece, origin, duration, board, trail=false, color, dragged=false
   moving.set(piece, piece.animate(frames, {duration, easing:ease}));
 }
 
-export function prepareBoardEffect(root, before, after, {animate, sound, duration}) {
+export function prepareBoardEffect(root, before, after, {animate, sound, duration, style, liftStyle}) {
   if (!before || before.key !== after.key) return null;
   const board = root.querySelector(after.selector);
   const changed = after.stamp !== before.stamp;
@@ -211,7 +248,7 @@ export function prepareBoardEffect(root, before, after, {animate, sound, duratio
       if (move && origins.length && (origins[0] || move.from == null)) {
         const pieces=transfers.map(({to})=>pieceAt(nextBoard,to,after.custom));
         const ms=moveTiming(origins[0],pieces[0]?.getBoundingClientRect(),duration,dragged);
-        if(capture)showCapture(nextBoard,capture,dragged?0:Math.round(ms*.44));
+        if(capture)showCapture(nextBoard,capture,dragged?0:Math.round(ms*.44),style);
         pieces.forEach((piece,index)=>{
           const released=dragged&&index===0;
           glide(piece,origins[index],ms,nextBoard,!released,colors[index],released);
@@ -226,8 +263,9 @@ export function prepareBoardEffect(root, before, after, {animate, sound, duratio
     if (effect) laserEffect(effect, nextBoard, after.orientation === 'flipped');
     if (!sound) return;
     if (effect && (!move || effect.kind === 'fire')) playBoardCue(effect.kind === 'fire' ? 'laser' : 'transform');
+    else if(move?.capture&&style&&style!=='classic')playBoardCue(style);
     else if (finished) playBoardCue('finish');
     else if (move) playBoardCue(move.promotion ? 'promote' : move.check ? 'check' : move.castle ? 'castle' : move.drop ? 'drop' : move.capture ? 'capture' : 'move');
-    else if (selectionChanged) playBoardCue(after.selection == null ? 'deselect' : 'select');
+    else if (selectionChanged) playBoardCue(after.selection == null ? 'deselect' : liftStyle&&liftStyle!=='classic'?liftStyle:'select');
   };
 }

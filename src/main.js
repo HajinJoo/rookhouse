@@ -27,6 +27,10 @@ import './style.css';
 import './checkmate.css';
 import './club.css';
 import './predictions.css';
+import './flair.css';
+import {flairSettings,applyFlair,dockMotion,entrance} from './flair.js';
+import {matchStyle} from './match-style.js';
+import {captureArt} from './board-feedback.js';
 
 /* ROOKHOUSE • Original interface, inspired by modern chess-club dashboards. */
 const app = document.querySelector('#app');
@@ -39,7 +43,7 @@ const boardAttr=(name=prefs.board)=>`style="--board-image:url('${boardSrc(name)}
 const pieceHTML=(piece,options={})=>{const {square='',extraClass='',set}=options;return `<img class="piece ${piece.color} ${extraClass}" ${square?`data-piece=\"${square}\"`:''} src="${pieceSrc(piece,set||prefs.pieces)}" alt="${piece.color==='w'?'White':'Black'} ${pieceLabels[piece.type]}" draggable="false">`;};
 const variants=boardThemes;
 const colorNames=Object.fromEntries(boardThemes.map(id=>[id,niceName(id)]));
-const defaultPrefs = {premoves:true,minutes:10,increment:0,color:'random',rated:true,board:DEFAULT_BOARD,pieces:DEFAULT_PIECES,background:'standard',showCoords:true,lastMove:true,legalMoves:true,flipBoard:false,animations:true,animationStyle:'spring',sound:true,celebration:'confetti',reduceFlash:false,moveMode:'both',angled:false,angledSet:'deco',angledBoard:'wood-wood'};
+const defaultPrefs = {dock:'left',lift:'classic',glow:'single',capture:'classic',intro:'slide',premoves:true,minutes:10,increment:0,color:'random',rated:true,board:DEFAULT_BOARD,pieces:DEFAULT_PIECES,background:'standard',showCoords:true,lastMove:true,legalMoves:true,flipBoard:false,animations:true,animationStyle:'spring',sound:true,celebration:'confetti',reduceFlash:false,moveMode:'both',angled:false,angledSet:'deco',angledBoard:'wood-wood'};
 function loadPrefs(){try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('rook-preferences')||'{}')}}catch{return {...defaultPrefs}}}
 let prefs = loadPrefs();
 if(localStorage.getItem('rook-theme'))prefs.board=localStorage.getItem('rook-theme');
@@ -494,7 +498,7 @@ function showAcceptedGame(){
   return false;
 }
 
-async function api(action,data={}){const beforeQueue=queueEpoch,epoch=friendRequestEpoch,drawVersion=drawEpoch;const r=await fetch('/api/club',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...data})});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');if(j.token){token=j.token;localStorage.setItem('rook-token',token);}if(action==='state'&&(beforeQueue!==queueEpoch||premoveBusy||epoch!==friendRequestEpoch||friendRequestBusy||drawVersion!==drawEpoch||drawBusy))return j;state=j;refreshInvitationNotifications();refreshPresence();return j;}
+async function api(action,data={}){const beforeQueue=queueEpoch,epoch=friendRequestEpoch,drawVersion=drawEpoch;const r=await fetch('/api/club',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,style:matchStyle(prefs),...data})});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');if(j.token){token=j.token;localStorage.setItem('rook-token',token);}if(action==='state'&&(beforeQueue!==queueEpoch||premoveBusy||epoch!==friendRequestEpoch||friendRequestBusy||drawVersion!==drawEpoch||drawBusy))return j;state=j;refreshInvitationNotifications();refreshPresence();return j;}
 function resultPerspective(){
   const r=result();if(!r||r==='draw')return {kind:'draw',side:null,headline:'Game drawn'};
   let yourSide=null;
@@ -709,7 +713,7 @@ async function loadRoom(){
 }
 function result(){return mode==='online'?current()?.result:localResult||modeOutcome(activeVariant(),c);}
 function timeText(ms){const s=Math.max(0,Math.ceil(ms/1000));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;}
-function updateClocks(){const started=mode==='bot'&&botLaser?botLaserPly>0:c.history().length>0;if(!result()&&mode!=='online'&&started){const side=c.turn()==='w'?'white':'black';if(clock[side+'Ms']-(Date.now()-clock.updated)<=0){clock[side+'Ms']=0;if(mode==='bot')cancelBot();localResult=side==='white'?'black':'white';render();}}for(const side of ['white','black']){const el=document.querySelector('#clock-'+side);if(el){let ms=clock[side+'Ms'];if(!result()&&(mode==='online'||started)&&c.turn()===(side==='white'?'w':'b'))ms-=Date.now()-clock.updated;el.textContent=timeText(ms);el.classList.toggle('danger',ms<30000);}}}
+function updateClocks(){const started=mode==='bot'&&botLaser?botLaserPly>0:c.history().length>0;if(!result()&&mode!=='online'&&started){const side=c.turn()==='w'?'white':'black';if(clock[side+'Ms']-(Date.now()-clock.updated)<=0){clock[side+'Ms']=0;if(mode==='bot')cancelBot();localResult=side==='white'?'black':'white';render();}}for(const side of ['white','black']){const el=document.querySelector('#clock-'+side);if(el){let ms=clock[side+'Ms'];if(!result()&&(mode==='online'||started)&&c.turn()===(side==='white'?'w':'b'))ms-=Math.max(0,Date.now()-clock.updated);el.textContent=timeText(ms);el.classList.toggle('danger',ms<30000);}}}
 function localMove(move,premoved=false){const side=c.turn()==='w'?'white':'black';const started=mode==='bot'&&botLaser?botLaserPly>0:c.history().length>0;
 if(started){const remaining=clock[side+'Ms']-(premoved?PREMOVE_MS:Date.now()-clock.updated);if(remaining<=0){clock[side+'Ms']=0;if(mode==='bot')cancelBot();localResult=side==='white'?'black':'white';render();return;}clock[side+'Ms']=remaining;}
 const m=c.move(move);if(localDrawOffer&&localDrawOffer.from!==side)localDrawOffer=null;if(m.captured)localCaptured.push({color:m.color,captured:m.captured});if(mode==='bot')addBotSpeech(m.captured?'capture':'move',m);if(mode==='bot'&&botLaser){trackBotLaserPawn(m);botLaserPly++;laserTargeting=false;}clock[side+'Ms']+=clock.increment*1000;clock.updated=Date.now();selected=null;render();scheduleBot();if(mode==='bot'&&queue.length)playBotQueue();}
@@ -1825,7 +1829,7 @@ function angledSettings(){
 function settingsView(){const sections=[['board','Board & pieces','game'],['gameplay','Gameplay','play'],['interface','Interface','settings'],['sound','Sound & effects','volume'],['account','Account','profile']];let content='';
 if(settingsSection==='board')content=`<section><h2>Board & pieces</h2><p class="muted">Preview a theme, then save your changes.</p><div class="appearance-tabs">${[['boards','Boards'],['pieces','Pieces'],['background','Background'],['presets','Presets']].map(([tab,name])=>`<button class="${appearanceTab===tab?'active':''}" data-appearance-tab="${tab}" aria-pressed="${appearanceTab===tab}">${name}</button>`).join('')}</div><div class="appearance-layout"><div class="appearance-choices">${appearanceTab==='boards'?boardOptions():appearanceTab==='pieces'?pieceOptions():appearanceTab==='background'?bgOptions():presetOptions()}<div class="appearance-actions">${click('cancelAppearance','Cancel','subdued-btn')}${click('saveAppearance','Save','primary')}</div></div>${appearancePreview()}</div></section><hr><section><h3>Angled board</h3>${toggleOption('angled','Angled board mode','Play standard chess with rotating 2D sprites.',prefs.angled)}${prefs.angled?angledSettings():''}</section><hr><section><h3>Board visibility</h3>${toggleOption('showCoords','Show board coordinates','Display ranks and files around the board.',prefs.showCoords)}${toggleOption('lastMove','Highlight last move','Mark the squares from and to the latest move.',prefs.lastMove)}${toggleOption('legalMoves','Show legal moves','Guide your selections with subtle destination markers.',prefs.legalMoves)}</section>`;
 if(settingsSection==='gameplay')content=`<section><h2>Gameplay</h2><label class="set-input">Move method<select data-select-pref="moveMode"><option value="both" ${prefs.moveMode==='both'?'selected':''}>Drag or click</option><option value="click" ${prefs.moveMode==='click'?'selected':''}>Click squares only</option><option value="drag" ${prefs.moveMode==='drag'?'selected':''}>Drag or click (touch fallback)</option></select></label>${toggleOption('premoves','Enable premoves','Queue up to five moves during your opponent’s turn. Each uses 0.1 seconds.',prefs.premoves)}${toggleOption('flipBoard','Flip initial board orientation','Start local boards from Black’s viewpoint.',prefs.flipBoard)}${toggleOption('showCoords','Display board coordinates','Small file and rank letters inside squares.',prefs.showCoords)}<h3>Move demonstration</h3><div class="demo-board">${miniBoard()}</div></section>`;
-if(settingsSection==='interface')content=`<section><h2>Interface</h2>${toggleOption('animations','Interface animations','Use springy, softly bouncing transitions.',prefs.animations)}${toggleOption('reduceFlash','Reduce visual effects','Avoid highly decorative motion and flashes.',prefs.reduceFlash)}<h3>Motion feel</h3><div class="animation-choice">${[['soft','Soft & gentle'],['spring','Chewy spring'],['snappy','Snappy'],['elastic','Extra bouncy']].map(([id,label])=>`<button class="${prefs.animationStyle===id?'selected':''}" data-motion-style="${id}">${label}</button>`).join('')}</div><div class="spring-demo"><div class="spring-dot">♞</div><p>Hover the piece to preview the spring motion.</p></div></section>`;
+if(settingsSection==='interface')content=flairSettings(prefs)+`<section><h2>Interface</h2>${toggleOption('animations','Interface animations','Use springy, softly bouncing transitions.',prefs.animations)}${toggleOption('reduceFlash','Reduce visual effects','Avoid highly decorative motion and flashes.',prefs.reduceFlash)}<h3>Motion feel</h3><div class="animation-choice">${[['soft','Soft & gentle'],['spring','Chewy spring'],['snappy','Snappy'],['elastic','Extra bouncy']].map(([id,label])=>`<button class="${prefs.animationStyle===id?'selected':''}" data-motion-style="${id}">${label}</button>`).join('')}</div><div class="spring-demo"><div class="spring-dot">♞</div><p>Hover the piece to preview the spring motion.</p></div></section>`;
 if(settingsSection==='sound')content=`<section><h2>Sound & effects</h2>${toggleOption('sound','Play move sounds','Quiet cues for moves, captures, selections, and live spectating.',prefs.sound)}${toggleOption('animations','Piece animations','Pieces glide into their squares.',prefs.animations)}<h3>Win celebration</h3><label class="set-input">Finish effect<select data-select-pref="celebration"><option value="confetti" ${prefs.celebration==='confetti'?'selected':''}>Confetti</option><option value="glow" ${prefs.celebration==='glow'?'selected':''}>Glow</option><option value="none" ${prefs.celebration==='none'?'selected':''}>No celebration</option></select></label><div class="effect-preview">♛ ${click('testSound',`${ico('volume',16)} Test move sound`,'subdued-btn')} ${click('testCelebration','Preview celebration','subdued-btn')}</div></section>`;
 if(settingsSection==='account')content=`<section><h2>Account</h2>${getMe()?`<div class="account-banner">${userAvatar(getMe().name,true)}<div><strong>${esc(getMe().name)}</strong><small>${getMe().rating} Elo</small></div></div>${click('logout',`${ico('logout',17)} Sign out`,'subdued-btn')}`:`<p>Sign in to keep your chess club profile across devices.</p>${go('login','Sign in','primary')}`}<p class="minor-hint">Board appearance and motion preferences are stored in this browser.</p></section>`;
 return `<div class="settings-layout"><nav class="settings-navigation"><div class="settings-search">Preferences</div>${sections.map(([id,label,ic])=>`<button class="${settingsSection===id?'active':''}" data-settings-section="${id}" aria-label="${label}" aria-pressed="${settingsSection===id}">${ico(ic,18)}<span>${label}</span><span class="compact-label">${({board:'Board',gameplay:'Play',interface:'Display',sound:'Sound',account:'Account'})[id]}</span></button>`).join('')}</nav><div class="settings-main" data-render-key="settings:${settingsSection}">${content}</div></div>`;}
@@ -2246,12 +2250,64 @@ function currentBoardPresentations(){
  }
  return [];
 }
+dockMotion(app,motionEnabled);
+app.addEventListener('rook-lift',()=>{if(prefs.sound&&prefs.lift!=='classic')playBoardCue(prefs.lift);});
+function playerStyle(name){
+ return matchStyle(name===getMe()?.name?prefs:state?.players?.find(x=>x.name===name)?.style);
+}
+function captureStyle(view){
+ if(view.custom&&page==='variant-room'&&customRoomId){
+  const room=getCustomRoom(),i=Number(view.key.split(':').at(-1)),b=room.position.boards[i];
+  return playerStyle(room.players[boardSeat(room,i,(b.turn+b.count-1)%b.count)]).capture;
+ }
+ if(page==='game'&&mode==='online'&&current())return playerStyle(current()[c.turn()==='b'?'white':'black']).capture;
+ if(page==='game'&&mode==='bot'&&c.turn()!==botSide)return 'classic';
+ return prefs.capture;
+}
+function vsPlayers(g,preview=false){
+ const targets=app.querySelectorAll('.game-main .match-player-row .playeridentity');
+ return (flip&&!preview?['white','black']:['black','white']).map((side,i)=>{
+  const name=g[side],target=preview?null:targets[i],el=document.createElement('span');
+  el.innerHTML=userAvatar(name);
+  return {name,color:side[0],elo:preview?(i?getMe()?.rating||1200:1400):rating(name),style:preview?(i?prefs:{...prefs,board:'walnut',intro:'slide'}):playerStyle(name),target,avatar:el.firstElementChild};
+ });
+}
+function maybeIntro(){
+ if(page==='settings')return;
+ const g=mode==='online'?current():null;
+ if(page!=='game'||!g||!playerColor()||g.moves.length||g.result||!motionEnabled()||prefs.intro==='off')return entrance({});
+ entrance({key:g.id,players:vsPlayers(g),sound:prefs.sound,board:app.querySelector('#main-board')});
+}
+function demoEffect(kind){
+ if(!motionEnabled()){notice='Enable animations and turn off reduced motion to preview.';render();return;}
+ if(kind==='intro'&&prefs.intro==='off')return;
+ document.querySelector('.fx-demo')?.remove();
+ const demo=document.createElement('div');demo.className='fx-demo';
+ demo.style.backgroundImage=`url("${boardSrc()}")`;
+ document.body.append(demo);
+ const clear=()=>demo.remove();
+ setTimeout(clear,kind==='intro'?1720:1100);
+ window.addEventListener('pointerdown',clear,{once:true,capture:true});
+ if(kind==='intro')return entrance({key:'demo',preview:true,board:demo,sound:prefs.sound,players:vsPlayers({white:getMe()?.name||'You',black:'Rookhouse'},true)});
+ demo.innerHTML=`<div class="fx-held-wrap">${pieceHTML({color:'w',type:'n'})}</div>`;
+ const img=demo.querySelector('img');
+ if(kind==='lift'){
+  img.classList.add('fx-held');
+  if(prefs.lift!=='classic')demo.style.boxShadow='inset 0 0 0 500px #080f195e,0 0 0 120vmax #0008';
+  if(prefs.sound)playBoardCue(prefs.lift==='classic'?'select':prefs.lift);
+ }else{
+  const d=demo.clientWidth;
+  demo.append(img);Object.assign(img.style,{position:'absolute',width:d*.28+'px',height:d*.28+'px',left:d*.36+'px',top:d*.36+'px'});
+  if(!captureArt(img,prefs.capture,250))img.animate([{opacity:1},{transform:'translateY(-32%)',opacity:0}],{delay:250,duration:175,fill:'both'});
+  if(prefs.sound)setTimeout(()=>{if(demo.isConnected)playBoardCue(prefs.capture==='classic'?'capture':prefs.capture);},250);
+ }
+}
 function boardEffects(){
  const duration={snappy:145,soft:245,elastic:255,spring:195}[prefs.animationStyle]||195;
  const animate=motionEnabled();
  const current=currentBoardPresentations();
  const effects=current.map(view=>prepareBoardEffect(app,boardPresentations.get(view.key),view,
-  {animate,sound:prefs.sound,duration})).filter(Boolean);
+  {animate,sound:prefs.sound,duration,style:captureStyle(view),liftStyle:prefs.lift})).filter(Boolean);
  boardPresentations=new Map(current.map(view=>[view.key,view]));
  return effects;
 }
@@ -2279,6 +2335,7 @@ else if(page==='puzzles')content=puzzleView();
 else if(page==='learn')content=learnView();
 else if(page==='login'||page==='register')content=authView();
 const isAuth=page==='login'||page==='register';document.body.dataset.page=page;document.body.dataset.background=(page==='settings'&&settingsSection==='board')?appearanceDraft.background:prefs.background;document.documentElement.dataset.motion=prefs.animationStyle;document.documentElement.classList.toggle('no-motion',!prefs.animations||prefs.reduceFlash);document.documentElement.classList.toggle('sidebar-small',localStorage.getItem('rook-sidebar')==='small');
+applyFlair(prefs,motionEnabled());
 const effects=boardEffects();
 if(page!==renderedPage)document.querySelector('#laser-fx')?.remove();
 renderMarkup(app,`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':page==='home'?'mobile-home-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content enter" data-render-key="page:${page}">${content}</div></main>${isAuth?'':mobileDock()}${toast()}${promotionChooser()}<div id="celebration-root" data-render-key="celebration:${page}"></div>`);
@@ -2286,6 +2343,7 @@ if(watchKey()&&((page==='game'&&result())||(page==='variant-room'&&customLocal?.
 if(renderedPage!==page)document.title=(page==='puzzles'?'Puzzles':pages[page]||'Chess')+' · Rookhouse';
 renderedPage=page;restoreScroll(previousScroll);pieceDrag.reconcile();
 for(const effect of effects)effect(playLaserEffect);
+if(page!=='settings')requestAnimationFrame(maybeIntro);
 if(page==='spectate')updateWatchClocks();else if(page==='variant-room')updateCustomClocks();else updateClocks();
 renderBoardMarkup();refreshInvitationNotifications();
 if(page==='learn')scheduleLessonMove();else stopLessonTimer();
@@ -2298,7 +2356,7 @@ document.addEventListener('pointerdown',event=>{
 
 app.addEventListener('input',e=>{const {id,value}=e.target;if(id==='name')authName=value;if(id==='password')authPassword=value;if(id==='target')targetDraft=value;if(id==='friend-search'){friendSearch=value;return render();}if(id==='play-friend-search'){targetDraft=value;const needle=slug(value);app.querySelectorAll('[data-pick-friend]').forEach(el=>{el.hidden=!!needle&&!el.dataset.pickFriend.includes(needle);});}if(id==='variant-search'){variantFilter=value;app.querySelectorAll('[data-variant-detail]').forEach(el=>{el.hidden=!variantById(el.dataset.variantDetail).name.toLowerCase().includes(value.toLowerCase());});}});
 app.addEventListener('change',e=>{const m=/^variant-bot-(\d+)$/.exec(e.target.id||'');if(m)variantBotSelections[Number(m[1])]=getBot(e.target.value).id;});
-app.addEventListener('change',e=>{const el=e.target;if(el.id==='custom-minutes'){customMinutes=Number(el.value);return;}if(el.id==='custom-increment'){customIncrement=Number(el.value);return;}if(el.dataset.customInvite){if(el.checked&&customInvites.size<seatCount(customChoice)-1)customInvites.add(el.dataset.customInvite);else customInvites.delete(el.dataset.customInvite);return render();}if(el.id==='play-friend-type'){friendMode=el.value;targetDraft='';return render();}if(el.id==='tournament-size'){tournamentSize=Number(el.value);tournamentFriends.clear();return render();}if(el.dataset.tournamentFriend){if(el.checked&&tournamentFriends.size<tournamentSize-1)tournamentFriends.add(el.dataset.tournamentFriend);else tournamentFriends.delete(el.dataset.tournamentFriend);return render();}if(el.id==='rated'){prefs.rated=el.checked;savePrefs();return;}if(el.dataset.pref){prefs[el.dataset.pref]=el.checked;savePrefs();
+app.addEventListener('change',e=>{const el=e.target;if(el.dataset.hue){prefs[el.dataset.hue]=el.value;savePrefs();render();return;}if(el.id==='custom-minutes'){customMinutes=Number(el.value);return;}if(el.id==='custom-increment'){customIncrement=Number(el.value);return;}if(el.dataset.customInvite){if(el.checked&&customInvites.size<seatCount(customChoice)-1)customInvites.add(el.dataset.customInvite);else customInvites.delete(el.dataset.customInvite);return render();}if(el.id==='play-friend-type'){friendMode=el.value;targetDraft='';return render();}if(el.id==='tournament-size'){tournamentSize=Number(el.value);tournamentFriends.clear();return render();}if(el.dataset.tournamentFriend){if(el.checked&&tournamentFriends.size<tournamentSize-1)tournamentFriends.add(el.dataset.tournamentFriend);else tournamentFriends.delete(el.dataset.tournamentFriend);return render();}if(el.id==='rated'){prefs.rated=el.checked;savePrefs();return;}if(el.dataset.pref){prefs[el.dataset.pref]=el.checked;savePrefs();
  if(el.dataset.pref==='premoves'&&!el.checked){
    const pending=new Set(Object.keys(state?.premoves||{}));
    if(mode==='online'&&gameId&&(queue.length||premoveBusy))pending.add(gameId);
@@ -2307,6 +2365,8 @@ app.addEventListener('change',e=>{const el=e.target;if(el.id==='custom-minutes')
  }render();return;}if(el.dataset.selectPref){prefs[el.dataset.selectPref]=el.value;savePrefs();render();return;}if(el.id==='color'){prefs.color=el.value;savePrefs();return;}if(el.id==='minutes'||el.id==='increment'){prefs.minutes=Math.max(1,Math.min(60,Number(document.querySelector('#minutes')?.value||prefs.minutes)));prefs.increment=Math.max(0,Math.min(30,Number(document.querySelector('#increment')?.value??prefs.increment)));savePrefs();render();return;}});
 app.addEventListener('submit',e=>{if(e.target.id!=='auth-form')return;e.preventDefault();action(page,{name:authName,password:authPassword});});
 app.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.fx){prefs[d.fx]=d.value;savePrefs();render();return;}
+if(d.demo){demoEffect(d.demo);return;}
 if(d.historyToggle!==undefined){historySortOpen=!historySortOpen;render();return;}
 if(d.historyOrder){
   historyOrder=normalizeHistoryOrder(d.historyOrder);
