@@ -1,7 +1,7 @@
-// The user-supplied Rookhouse Originals pack (2D artwork).
+// Rookhouse 2D artwork.
 export const DEFAULT_PIECES='rook_classic';
 export const DEFAULT_BOARD='nightfern';
-export const pieceSets=["rook_classic","rook_normal","rook_normal_thick","rook_normal_thick_blue","rook_normal_thick_cream","rook_basic","rook_basic_blue","rook_basic_brown","rook_flat","rook_alien","rook_bold","rook_cute","rook_emerald","rook_ghost","rook_glass","rook_gold","rook_heavy","rook_heavy_rim","rook_line","rook_lowpoly","rook_marble","rook_metal","rook_minimal","rook_mono","rook_neon","rook_ocean","rook_paper","rook_pastel","rook_pixel","rook_plastic","rook_robot","rook_ruby","rook_stone","rook_sunset","rook_wire","rook_wood","rook_aurora","rook_chrome","rook_contour","rook_copper","rook_dusk","rook_etch","rook_flute","rook_goldleaf","rook_pearl","rook_scroll"];
+export const pieceSets=["rook_diamond","rook_classic","rook_normal","rook_normal_thick","rook_normal_thick_blue","rook_normal_thick_cream","rook_basic","rook_basic_blue","rook_basic_brown","rook_flat","rook_alien","rook_bold","rook_cute","rook_emerald","rook_ghost","rook_glass","rook_gold","rook_heavy","rook_heavy_rim","rook_line","rook_lowpoly","rook_marble","rook_metal","rook_minimal","rook_mono","rook_neon","rook_ocean","rook_paper","rook_pastel","rook_pixel","rook_plastic","rook_robot","rook_ruby","rook_stone","rook_sunset","rook_wire","rook_wood","rook_aurora","rook_chrome","rook_contour","rook_copper","rook_dusk","rook_etch","rook_flute","rook_goldleaf","rook_pearl","rook_scroll"];
 export const boardThemes=["nightfern","mint","walnut","sandstone","jade","obsidian","charcoal","cocoa","concrete_orange","coral","ember","graphite","ice","lavender","lime","midnight","neon_grid","ocean","peach","pixel_forest","plum","rose","rosewood","sandink","sepia","sky","slate","terracotta"];
 const rasterSets=new Set(["rook_glass","rook_marble","rook_metal","rook_pixel","rook_plastic","rook_stone","rook_wood"]);
 
@@ -17,6 +17,7 @@ export function pieceAsset(piece,set=DEFAULT_PIECES){
 export const boardAsset=(id=DEFAULT_BOARD)=>`/boards/${normalizeBoard(id)}.webp`;
 export const niceName=id=>id.replace(/^rook_/,'').replace(/[_-]/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase());
 export const appearancePresets=[
+  ["diamond","sandstone","rook_diamond","standard"],
   ["classic","nightfern","rook_classic","standard"],
   ["normal","sandink","rook_normal","standard"],
   ["normal-thick","mint","rook_normal_thick","standard"],

@@ -15,6 +15,10 @@ and license notes; existing themes and board textures are unchanged.
 The notes identify the art as created for Rookhouse. This records the supplied
 provenance, not an independent determination of copyright or trademark rights.
 
+## Diamond
+
+The twelve SVGs in `public/pieces/rook_diamond/` were drawn for Rookhouse from the approved AI-generated Concept 09 preview. This set is separate from the supplied Originals packs.
+
 ## Other assets
 
 - The angled board mode uses separately credited CC0 artwork by Polyy.AI and
