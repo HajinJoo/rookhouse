@@ -2,6 +2,17 @@ import {boardAsset,pieceAsset} from './appearance.js';
 import {playBoardCue} from './board-feedback.js';
 import {matchStyle} from './match-style.js';
 const colors=p=>['#b1ea7b','#6dcfff','#c697ff'].map((d,i)=>/^#[\da-f]{6}$/i.test(p['glow'+i])?p['glow'+i]:d);
+// Each pickup style keeps its own values when the player switches between them.
+const clamp=(value,fallback,max)=>Number.isFinite(value)?Math.max(0,Math.min(max,Math.round(value))):fallback;
+export function pickupBlur(p){
+ const prefix=p.lift==='pulse'?'pulse':'focus';
+ return {darkness:clamp(p[prefix+'Darkness'],37,85),radius:clamp(p[prefix+'Radius'],2,12)};
+}
+function blurControls(p){
+ const prefix=p.lift==='pulse'?'pulse':'focus', values=pickupBlur(p);
+ const range=(key,label,value,max,unit)=>`<label class="fx-range"><span>${label} <output data-fx-output="${key}">${value}${unit}</output></span><input type="range" min="0" max="${max}" step="1" value="${value}" data-fx-range="${key}" data-unit="${unit}" aria-label="${label}"></label>`;
+ return `<div class="fx-ranges">${range(prefix+'Darkness','Board darkness',values.darkness,85,'%')}${range(prefix+'Radius','Blur radius',values.radius,12,'px')}</div>`;
+}
 export function flairSettings(p,boards=false){
  const group=(key,title,options)=>`<div class="fx-group"><div><h3>${title}</h3></div><div class="fx-options">${Object.entries(options).map(([id,label])=>`<button data-fx="${key}" data-value="${id}" aria-pressed="${p[key]===id}">${label}</button>`).join('')}</div></div>`;
  if(!boards)return `<section class="fx-settings"><h2>Layout</h2>
@@ -16,7 +27,7 @@ export function flairSettings(p,boards=false){
  };
  const glow=`${p.lift==='classic'?'':group('glow','Glow',{single:'Single',multi:'Blend',rainbow:'Rainbow'})+(p.glow==='rainbow'?'':`<div class="fx-colors">${colors(p).slice(0,p.glow==='multi'?3:1).map((color,i)=>`<label><input type="color" aria-label="Glow color ${i+1}" data-hue="glow${i}" value="${color}">${color.toUpperCase()}</label>`).join('')}</div>`)}`;
  return `<section class="fx-settings fx-effects"><h2>Board effects</h2>
- ${tile('lift','Piece pickup',{classic:'Classic',focus:'Spotlight',pulse:'Pulse'},glow)}
+ ${tile('lift','Piece pickup',{classic:'Classic',focus:'Spotlight',pulse:'Pulse'},glow+(p.lift==='classic'?'':blurControls(p)))}
  ${tile('capture','Captures',{classic:'Classic',shatter:'Shatter',burst:'Blast',ascend:'Ascend'})}
  ${tile('intro','Match entrance',{slide:'Face-off',swords:'Duel',orbit:'UFO',off:'Off'},'<small>Friends see your captures and your half of the entrance.</small>')}
  <div class="appearance-actions"><button class="subdued-btn" data-do="cancelAppearance">Cancel</button><button class="primary" data-do="saveAppearance">Save</button></div></section>`;
@@ -26,6 +37,9 @@ export function applyFlair(p,motion){
  body.dataset.dock=p.dock;
  body.dataset.lift=motion?p.lift:'classic';
  body.dataset.glow=p.glow;
+ const {darkness,radius}=pickupBlur(p);
+ body.style.setProperty('--pickup-darkness',darkness/100);
+ body.style.setProperty('--pickup-blur',radius+'px');
  const [a,b,c]=colors(p);
  body.style.setProperty('--aura',p.glow==='single'?`drop-shadow(0 0 7px ${a}) drop-shadow(0 0 3px ${a})`:`drop-shadow(-3px 0 4px ${a}) drop-shadow(3px 0 4px ${b}) drop-shadow(0 3px 5px ${c})`);
 }
@@ -44,14 +58,15 @@ export function dockMotion(app,motion){
  app.addEventListener('pointerleave',reset);
 }
 const seen=new Set();
-let stop;
+let stop,activeKey;
+export const entranceActive=key=>activeKey===key;
 export function entrance({key,players,sound,preview=false,board}){
  if(!board||!key){stop?.();return;}
  if(!preview&&seen.has(key))return;
  stop?.();
- if(!preview)seen.add(key);
  const rect=board.getBoundingClientRect(),size=Math.min(rect.width,rect.height);
  if(!size)return;
+ if(!preview)seen.add(key);
  const root=document.createElement('div');
  root.className='vs-root';root.ariaHidden='true';
  Object.assign(root.style,{left:rect.left+'px',top:rect.top+'px',width:size+'px',height:size+'px'});
@@ -62,11 +77,18 @@ export function entrance({key,players,sound,preview=false,board}){
  const timers=[],hidden=[];
  function close(){
   timers.forEach(clearTimeout);root.remove();hidden.forEach(el=>el.style.removeProperty('visibility'));
-  for(const event of ['scroll','resize','pointerdown','keydown'])window.removeEventListener(event,close,true);
-  stop=null;
+  for(const event of ['pointerdown','keydown'])window.removeEventListener(event,close,true);
+  for(const event of ['scroll','resize'])window.removeEventListener(event,reposition,true);
+  stop=null;activeKey=null;
  }
- stop=close;
- for(const event of preview?['pointerdown','keydown']:['scroll','resize','pointerdown','keydown'])window.addEventListener(event,close,true);
+ stop=close;activeKey=preview?null:key;
+ function reposition(){
+  if(!board.isConnected)return close();
+  const r=board.getBoundingClientRect(),s=Math.min(r.width,r.height);
+  Object.assign(root.style,{left:r.left+'px',top:r.top+'px',width:s+'px',height:s+'px'});
+ }
+ for(const event of ['pointerdown','keydown'])window.addEventListener(event,close,true);
+ if(!preview)for(const event of ['scroll','resize'])window.addEventListener(event,reposition,true);
  const later=(fn,t)=>timers.push(setTimeout(fn,t));
  const cue=(id,delay)=>{if(sound)later(()=>playBoardCue(id),delay);};
  const child=(parent,cls,tag='div')=>{const el=document.createElement(tag);el.className=cls;parent.append(el);return el;};
