@@ -104,8 +104,10 @@ function preference(m,profile,check,recapture){
 
 // Iterative negamax. Only a complete pass replaces the last result, so a
 // timeout never makes a move better just because it was examined first.
-export function analyzeBot({fen,bot,variant='standard',checks={w:0,b:0},counts,lastTo,ms=600}){
+export function analyzeBot({fen,bot,variant='standard',checks={w:0,b:0},counts,lastTo,ms=600,effort=1}){
   const c=new Chess(fen),profile=profileFor(bot,material(c));
+  profile.nodes=Math.max(80,Math.round(profile.nodes*Math.max(.15,Math.min(1,effort))));
+  if(effort<.48)profile.depth=Math.max(1,profile.depth-1);
   const deadline=performance.now()+ms,seen=new Map(counts||c._positionCount);
   const killers=[],hints=new Map(),hill=variant==='hill',three=variant==='threecheck';
   const tally={...checks};
