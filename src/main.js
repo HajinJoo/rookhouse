@@ -1,3 +1,4 @@
+import {localTypes,localTimes,newLocalSetup,localPlayers,localMatchSettings,localOrientation} from './local-play.js';
 import {leaderboardEntries} from './leaderboard.js';
 import {historyOrders,normalizeHistoryOrder,gameDate,sortHistory} from './game-history.js';
 import {previewQueue,MAX_PREMOVES,PREMOVE_MS,knightElbow,isLegalReply} from './premoves.js';
@@ -171,6 +172,7 @@ invitationRoot.addEventListener('click',async event=>{
 });
 
 let token=localStorage.getItem('rook-token'),state=null,gameId=null,mode='local',c=new Chess(),selected=null,flip=false,notice='',busy=false;
+let localSetup=newLocalSetup(),localMatch=null;
 let playPane='hub',chosenVariant='standard',localVariant='standard',variantDetail='threecheck',variantFilter='',tournamentId=null,tournamentSize=2,tournamentFriends=new Set(),tournamentBusy=false,friendMode='friend';
 let customChoice='960',customMode='local',customRoomId=null,customLocal=null,customBusy=false,customMinutes=10,customIncrement=0,customSelection=null,customPromotion=null,customInvites=new Set(),customCelebrated=null;
 const customPreviews=new Map();
@@ -509,7 +511,7 @@ function resultPerspective(){
     if(g&&me)yourSide=g.white===me?'w':g.black===me?'b':null;
   }
   const winner=r==='white'?'w':'b';
-  if(!yourSide)return {kind:'neutral',side:null,headline:`${r==='white'?'White':'Black'} wins`};
+  if(!yourSide)return {kind:'neutral',side:null,headline:`${mode==='local'&&localMatch?localMatch[winner==='w'?'white':'black']:(r==='white'?'White':'Black')} wins`};
   return {kind:winner===yourSide?'win':'loss',side:yourSide,headline:winner===yourSide?'You won!':'You lost'};
 }
 function gameEndKey(){
@@ -719,7 +721,7 @@ function timeText(ms){const s=Math.max(0,Math.ceil(ms/1000));return `${Math.floo
 function updateClocks(){const started=mode==='bot'&&botLaser?botLaserPly>0:c.history().length>0;if(!result()&&mode!=='online'&&started){const side=c.turn()==='w'?'white':'black';if(clock[side+'Ms']-(Date.now()-clock.updated)<=0){clock[side+'Ms']=0;if(mode==='bot')cancelBot();localResult=side==='white'?'black':'white';render();}}for(const side of ['white','black']){const el=document.querySelector('#clock-'+side);if(el){let ms=clock[side+'Ms'];if(!result()&&(mode==='online'||started)&&c.turn()===(side==='white'?'w':'b'))ms-=Math.max(0,Date.now()-clock.updated);el.textContent=timeText(ms);el.classList.toggle('danger',ms<30000);}}}
 function localMove(move,premoved=false){const side=c.turn()==='w'?'white':'black';const started=mode==='bot'&&botLaser?botLaserPly>0:c.history().length>0;
 if(started){const remaining=clock[side+'Ms']-(premoved?PREMOVE_MS:Date.now()-clock.updated);if(remaining<=0){clock[side+'Ms']=0;if(mode==='bot')cancelBot();localResult=side==='white'?'black':'white';render();return;}clock[side+'Ms']=remaining;}
-const m=c.move(move);if(localDrawOffer&&localDrawOffer.from!==side)localDrawOffer=null;if(m.captured)localCaptured.push({color:m.color,captured:m.captured});if(mode==='bot')addBotSpeech(m.captured?'capture':'move',m);if(mode==='bot'&&botLaser){trackBotLaserPawn(m);botLaserPly++;laserTargeting=false;}clock[side+'Ms']+=clock.increment*1000;clock.updated=Date.now();selected=null;render();scheduleBot();if(mode==='bot'&&queue.length)playBotQueue();}
+const m=c.move(move);if(localDrawOffer&&localDrawOffer.from!==side)localDrawOffer=null;if(m.captured)localCaptured.push({color:m.color,captured:m.captured});if(mode==='bot')addBotSpeech(m.captured?'capture':'move',m);if(mode==='bot'&&botLaser){trackBotLaserPawn(m);botLaserPly++;laserTargeting=false;}clock[side+'Ms']+=clock.increment*1000;clock.updated=Date.now();selected=null;if(mode==='local'&&localMatch?.rotate)flip=localOrientation(c.turn(),true,flip,!!result());render();scheduleBot();if(mode==='bot'&&queue.length)playBotQueue();}
 function addBotSpeech(event,move){
   if(mode!=='bot')return;
   const advantage=(event==='move'||event==='capture')?(botSide==='w'?1:-1)*evaluate(c):0;
@@ -830,7 +832,7 @@ function scheduleBot(){
   }catch{fallback();}
 }
 function settingsFromUI(){return {variant:chosenVariant,minutes:Math.max(1,Number(document.querySelector('#minutes')?.value??prefs.minutes)),increment:Math.max(0,Number(document.querySelector('#increment')?.value??prefs.increment)),color:document.querySelector('#color')?.value??prefs.color,rated:chosenVariant!=='standard'?false:(document.querySelector('#rated')?.checked??prefs.rated)};}
-function start(m){resetGameEnd();queue=[];resetBoardMarkup();prefs={...prefs,...settingsFromUI()};savePrefs();cancelBot();localCaptured=[];mode=m;gameId=null;localVariant=m==='local'&&chosenVariant==='laser'?'standard':chosenVariant;botLaser=m==='bot'&&laserChoice?{w:{first:null,seen:false,active:false},b:{first:null,seen:false,active:false}}:null;botLaserPly=0;laserTargeting=false;botLaserEffect=null;c=new Chess();selected=null;analysis=null;reviewIndex=-1;localResult=null;clock={whiteMs:prefs.minutes*60000,blackMs:prefs.minutes*60000,increment:prefs.increment,updated:Date.now()};if(m==='bot'){activeBot=getBot(selectedBotId);botMessages=[];botSession=createBotSession();botOutcomeAnnounced=false;addBotSpeech('intro');}botSide=prefs.color==='black'?'w':prefs.color==='white'?'b':Math.random()<.5?'w':'b';flip=(m==='bot'&&botSide==='w')||(m==='local'&&prefs.flipBoard);navigate('game');scheduleBot();}
+function start(m){resetGameEnd();queue=[];resetBoardMarkup();promotionMoves=null;const local=m==='local';localMatch=local?localMatchSettings(localSetup,currentUserName()):null;if(!local){prefs={...prefs,...settingsFromUI()};savePrefs();}cancelBot();localCaptured=[];mode=m;gameId=null;localVariant=local?localMatch.variant:chosenVariant;botLaser=m==='bot'&&laserChoice?{w:{first:null,seen:false,active:false},b:{first:null,seen:false,active:false}}:null;botLaserPly=0;laserTargeting=false;botLaserEffect=null;c=new Chess();selected=null;analysis=null;reviewIndex=-1;localResult=null;const time=local?localMatch:prefs;clock={whiteMs:time.minutes*60000,blackMs:time.minutes*60000,increment:time.increment,updated:Date.now()};if(m==='bot'){activeBot=getBot(selectedBotId);botMessages=[];botSession=createBotSession();botOutcomeAnnounced=false;addBotSpeech('intro');}botSide=prefs.color==='black'?'w':prefs.color==='white'?'b':Math.random()<.5?'w':'b';flip=m==='bot'&&botSide==='w';navigate('game');scheduleBot();}
 function navigate(p){
   if(!pages[p])p='home';
   if(p==='friends'&&page!=='friends')friendSearch='';
@@ -946,9 +948,9 @@ function materialDisplay(color,position,moves,set){
 }
 function player(side){
 const color=side==='white'?'w':'b',g=current(),isBot=mode==='bot'&&botSide===color;
-const name=g?.[side]||(mode==='bot'?(isBot?activeBot.name:currentUserName()||'You'):side==='white'?'White':'Black');
+const name=g?.[side]||(mode==='local'&&localMatch?localMatch[side]:mode==='bot'?(isBot?activeBot.name:currentUserName()||'You'):side==='white'?'White':'Black');
 const material=materialDisplay(color,getBoardState(),playerCaptureHistory());
-const identity=isBot&&page==='game'?`<span class="bot-avatar-anchor">${botAvatar(activeBot,'small')}</span><div class="bot-player-copy"><div class="bot-player-heading"><strong>${esc(name)}</strong><small>${activeBot.elo} Elo</small></div>${material}${botSpeechBubble()}</div>`:`${isBot?botAvatar(activeBot,'small'):userAvatar(name)}<div class="match-player-copy"><div class="match-player-heading"><strong>${esc(name)}</strong><small>${g?`${rating(name)} Elo · ${presenceText(name)}`:isBot?`${activeBot.elo} Elo`:mode==='bot'?(getMe()?getMe().rating+' Elo':'Unrated'):'Unrated'}</small></div>${material}</div>`;
+const identity=isBot&&page==='game'?`<span class="bot-avatar-anchor">${botAvatar(activeBot,'small')}</span><div class="bot-player-copy"><div class="bot-player-heading"><strong>${esc(name)}</strong><small>${activeBot.elo} Elo</small></div>${material}${botSpeechBubble()}</div>`:`${isBot?botAvatar(activeBot,'small'):userAvatar(name)}<div class="match-player-copy"><div class="match-player-heading"><strong>${esc(name)}</strong><small>${g?`${rating(name)} Elo · ${presenceText(name)}`:isBot?`${activeBot.elo} Elo`:mode==='bot'?(getMe()?getMe().rating+' Elo':'Unrated'):`Unrated · ${side==='white'?'White':'Black'}`}</small></div>${material}</div>`;
 return `<div class="player match-player-row ${isBot&&page==='game'?'bot-player-row':''}"><div class="playeridentity">${identity}</div><div class="clock ${c.turn()===color?'active':''}" id="clock-${side}">10:00</div></div>`;}
 
 
@@ -1175,9 +1177,10 @@ function playMenuCard(target,title,description,icon,color){
 function playHub(){const invites=(state?.tournaments||[]).filter(t=>t.status==='lobby'&&!t.accepted.includes(getMe()?.name)).length;const variantInvites=(state?.variantRooms||[]).filter(r=>r.status==='lobby'&&!r.accepted.includes(getMe()?.name)).length;return `<div class="panel-inset play-hub-list">
  ${playMenuCard('bots','Play a bot','Choose a rating and style','robot','#92b3cf')}
  ${playMenuCard('pane:friend','Play a friend','Send a private challenge','friends','#d8b68c')}
+ ${playMenuCard('local','Play in person','Two players on one device','game','#b0c7a0')}
  ${playMenuCard('tournaments','Tournaments',invites?`${invites} pending tournament ${invites===1?'invitation':'invitations'}`:'Compete in a private knockout','trophy','#d4b365')}
  ${playMenuCard('variants','Chess variants',variantInvites?`${variantInvites} pending variant ${variantInvites===1?'invitation':'invitations'}`:'Explore different rules','game','#a8c98e')}
- <div class="play-hub-links">${go('history',ico('history',16)+' Game history','quiet')}${go('leaderboard',ico('trophy',16)+' Leaderboard','quiet')}${go('local',ico('game',16)+' Local chess','quiet')}${go('friends',ico('eye',16)+' Spectate friends','quiet')}</div>
+ <div class="play-hub-links">${go('history',ico('history',16)+' Game history','quiet')}${go('leaderboard',ico('trophy',16)+' Leaderboard','quiet')}${go('friends',ico('eye',16)+' Spectate friends','quiet')}</div>
  </div>`;}
 function playBack(to,title){return `<div class="play-subhead"><button class="quiet" data-play-pane="${to}" aria-label="Go back">${ico('back',20)}</button><strong>${title}</strong><span></span></div>`;}
 function friendOptions(){
@@ -1735,6 +1738,34 @@ function botSpeechBubble(){
   const message=botMessages.at(-1);
   if(!message||page!=='game')return '';
   return `<div class="bot-avatar-bubble bot-bubble-enter" data-bot-message="${message.id}" role="status" aria-live="polite" aria-atomic="true"><span>${esc(message.text)}</span></div>`;
+}
+// Load the selected artwork while configuring the match so a same-device game can
+// continue on the open page if connectivity drops. The match itself requires no API.
+const localArtwork=new Map();
+function primeLocalArtwork(){
+ const fixed=fixedLegacyThemes[localSetup.variant];
+ const urls=prefs.angled&&!fixed?[`/angled/${prefs.angledBoard}.webp`,`/angled/${prefs.angledSet}.webp`]:[boardSrc(fixed?.board),...['w','b'].flatMap(color=>['k','q','r','b','n','p'].map(type=>pieceSrc({color,type},fixed?.pieces)))];
+ for(const url of urls)if(!localArtwork.has(url)){
+  const img=new Image();
+  localArtwork.set(url,img);
+  img.onerror=()=>localArtwork.delete(url);
+  img.src=url;
+ }
+}
+function localSetupView(){
+ const draft=localSetup,names=localPlayers(draft,currentUserName()),options=(values,current)=>values.map(([value,label])=>`<option value="${esc(value)}" ${value===current?'selected':''}>${esc(label)}</option>`).join('');
+ const nameRow=(side,label,color)=>`<label class="local-setting local-name"><span class="local-setting-label">${pieceHTML({type:'k',color},{set:DEFAULT_PIECES})}${label}</span><input data-local-name="${side}" aria-label="${label} player name" maxlength="32" autocomplete="off" value="${esc(draft[side]??names[side])}"></label>`;
+ return `<section class="local-setup" aria-labelledby="local-title">
+ <div class="local-setup-header"><button type="button" class="quiet local-back" data-page="play" aria-label="Back to Play">${ico('back',21)}</button><div><h2 id="local-title">Play in person</h2><p>Share a device with a friend · Unrated</p></div><span></span></div>
+ <div class="local-settings">
+ <div class="local-players">${nameRow('white','White','w')}<button type="button" class="local-swap" data-local-swap aria-label="Swap white and black players" title="Swap players"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg></button>${nameRow('black','Black','b')}</div>
+ <label class="local-setting"><span>Game type</span><select data-local-field="variant" aria-label="Game type">${options(localTypes.map(id=>[id,variantName(id)]),draft.variant)}</select></label>
+ <label class="local-setting"><span>Time control</span><select data-local-field="time" aria-label="Time control">${options([...localTimes.map(([m,i])=>[m+':'+i,timeName(m,i)]),['custom','Custom']],draft.time)}</select></label>
+ ${draft.time==='custom'?`<div class="local-custom-time"><label>Minutes per player<input type="number" min="1" max="180" data-local-number="minutes" value="${esc(draft.minutes)}"></label><label>Increment (sec)<input type="number" min="0" max="60" data-local-number="increment" value="${esc(draft.increment)}"></label></div>`:''}
+ <label class="local-setting local-rotate"><span>Rotate board each turn<small>Keep the current player's pieces at the bottom.</small></span><input type="checkbox" class="local-switch" data-local-field="rotate" ${draft.rotate?'checked':''} aria-label="Rotate board each turn"></label>
+ </div><button type="button" class="quiet local-variants" data-page="variants">Explore more chess variants ${ico('arrow',15)}</button>
+ <div class="local-start"><button class="primary full big-start" data-do="local">Play ${ico('arrow',19)}</button></div>
+ </section>`;
 }
 function setupPanel(bot=false){return `<div class="setup-card ${bot?'personality-setup':''}"><div class="panel-name"><button class="quiet" data-page="play" aria-label="Back to Play">${ico('back',18)}</button>${bot?'Play a bot':'Play on one device'}</div><div class="panel-inset" ${bot?'data-scroll-region="bot-setup-panel"':''}>${bot?botPicker():''}<label class="panel-caption">PLAY AS</label><select id="color">${['random','white','black'].map(col=>`<option value="${col}" ${col===prefs.color?'selected':''}>${col[0].toUpperCase()+col.slice(1)}</option>`).join('')}</select><div class="panel-caption">GAME TYPE</div>${gameTypePicker()}${bot&&laserChoice?'<p class="minor-hint">Hold Ctrl and press comma (,) together on your turn after moving your first pawn.</p>':''}<div class="panel-caption">TIME CONTROL</div>${timePicker()}${bot?'':`<button class="primary full big-start" data-do="local">Start local match ${ico('arrow',17)}</button>`}</div>${bot?`<div class="bot-start-footer"><button class="primary full big-start" data-do="bot">Play ${esc(getBot(selectedBotId).name)} ${ico('arrow',17)}</button></div>`:''}</div>`;}
 function setupLayout(bot=false){return `<div class="play-grid mobile-play-preview ${bot?'bot-setup-grid':''}"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('game',15)} GAME PREVIEW</div></div><div class="player preview-player">${bot?botAvatar(getBot(selectedBotId),'small'):userAvatar('Player 2')}<div><strong>${bot?esc(getBot(selectedBotId).name):'Player 2'}</strong><small>${bot?getBot(selectedBotId).elo+' Elo':'Local opponent'}</small></div><span class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</span></div>${boardView(false)}<div class="player preview-player">${userAvatar('You')}<div><strong>${esc(currentUserName()||'You')}</strong><small>White pieces</small></div><span class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</span></div></div>${setupPanel(bot)}</div>`;}
@@ -2349,7 +2380,8 @@ else if(page==='tournaments')content=tournamentView();
 else if(page==='leaderboard')content=leaderboardView();
 else if(page==='game'||page==='review')content=boardLayout(page);
 else if(page==='waiting')content=waitingView();
-else if(page==='bots'||page==='local')content=setupLayout(page==='bots');
+else if(page==='bots')content=setupLayout(true);
+else if(page==='local'){content=localSetupView();primeLocalArtwork();}
 else if(page==='friends')content=friendsView();
 else if(page==='spectate')content=watchView();
 else if(page==='history')content=me?historyPanel(mine):gate('Your game history','Sign in to see your previous online matches.');
@@ -2379,6 +2411,8 @@ document.addEventListener('pointerdown',event=>{
 },true);
 
 app.addEventListener('input',e=>{const {id,value}=e.target;
+ if(e.target.dataset.localName){localSetup[e.target.dataset.localName]=value;return;}
+ if(e.target.dataset.localNumber){localSetup[e.target.dataset.localNumber]=value;return;}
  if(e.target.dataset.fxRange){
   const key=e.target.dataset.fxRange;
   appearanceDraft[key]=Number(value);
@@ -2388,7 +2422,7 @@ app.addEventListener('input',e=>{const {id,value}=e.target;
   return;
  }if(id==='name')authName=value;if(id==='password')authPassword=value;if(id==='target')targetDraft=value;if(id==='friend-search'){friendSearch=value;return render();}if(id==='play-friend-search'){targetDraft=value;const needle=slug(value);app.querySelectorAll('[data-pick-friend]').forEach(el=>{el.hidden=!!needle&&!el.dataset.pickFriend.includes(needle);});}if(id==='variant-search'){variantFilter=value;app.querySelectorAll('[data-variant-detail]').forEach(el=>{el.hidden=!variantById(el.dataset.variantDetail).name.toLowerCase().includes(value.toLowerCase());});}});
 app.addEventListener('change',e=>{const m=/^variant-bot-(\d+)$/.exec(e.target.id||'');if(m)variantBotSelections[Number(m[1])]=getBot(e.target.value).id;});
-app.addEventListener('change',e=>{const el=e.target;if(el.dataset.fxRange){demoEffect('lift');return;}if(el.dataset.hue){appearanceDraft[el.dataset.hue]=el.value;render();demoEffect('lift');return;}if(el.id==='custom-minutes'){customMinutes=Number(el.value);return;}if(el.id==='custom-increment'){customIncrement=Number(el.value);return;}if(el.dataset.customInvite){if(el.checked&&customInvites.size<seatCount(customChoice)-1)customInvites.add(el.dataset.customInvite);else customInvites.delete(el.dataset.customInvite);return render();}if(el.id==='play-friend-type'){friendMode=el.value;targetDraft='';return render();}if(el.id==='tournament-size'){tournamentSize=Number(el.value);tournamentFriends.clear();return render();}if(el.dataset.tournamentFriend){if(el.checked&&tournamentFriends.size<tournamentSize-1)tournamentFriends.add(el.dataset.tournamentFriend);else tournamentFriends.delete(el.dataset.tournamentFriend);return render();}if(el.id==='rated'){prefs.rated=el.checked;savePrefs();return;}if(el.dataset.pref){prefs[el.dataset.pref]=el.checked;savePrefs();
+app.addEventListener('change',e=>{const el=e.target;if(el.dataset.localField){const key=el.dataset.localField;localSetup[key]=key==='rotate'?el.checked:el.value;return render();}if(el.dataset.fxRange){demoEffect('lift');return;}if(el.dataset.hue){appearanceDraft[el.dataset.hue]=el.value;render();demoEffect('lift');return;}if(el.id==='custom-minutes'){customMinutes=Number(el.value);return;}if(el.id==='custom-increment'){customIncrement=Number(el.value);return;}if(el.dataset.customInvite){if(el.checked&&customInvites.size<seatCount(customChoice)-1)customInvites.add(el.dataset.customInvite);else customInvites.delete(el.dataset.customInvite);return render();}if(el.id==='play-friend-type'){friendMode=el.value;targetDraft='';return render();}if(el.id==='tournament-size'){tournamentSize=Number(el.value);tournamentFriends.clear();return render();}if(el.dataset.tournamentFriend){if(el.checked&&tournamentFriends.size<tournamentSize-1)tournamentFriends.add(el.dataset.tournamentFriend);else tournamentFriends.delete(el.dataset.tournamentFriend);return render();}if(el.id==='rated'){prefs.rated=el.checked;savePrefs();return;}if(el.dataset.pref){prefs[el.dataset.pref]=el.checked;savePrefs();
  if(el.dataset.pref==='premoves'&&!el.checked){
    const pending=new Set(Object.keys(state?.premoves||{}));
    if(mode==='online'&&gameId&&(queue.length||premoveBusy))pending.add(gameId);
@@ -2397,6 +2431,7 @@ app.addEventListener('change',e=>{const el=e.target;if(el.dataset.fxRange){demoE
  }render();return;}if(el.dataset.selectPref){prefs[el.dataset.selectPref]=el.value;savePrefs();render();return;}if(el.id==='color'){prefs.color=el.value;savePrefs();return;}if(el.id==='minutes'||el.id==='increment'){prefs.minutes=Math.max(1,Math.min(60,Number(document.querySelector('#minutes')?.value||prefs.minutes)));prefs.increment=Math.max(0,Math.min(30,Number(document.querySelector('#increment')?.value??prefs.increment)));savePrefs();render();return;}});
 app.addEventListener('submit',e=>{if(e.target.id!=='auth-form')return;e.preventDefault();action(page,{name:authName,password:authPassword});});
 app.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.localSwap!==undefined){const names=localPlayers(localSetup,currentUserName());localSetup.white=names.black;localSetup.black=names.white;return render();}
 if(d.fx){
  if(d.fx==='dock'){prefs.dock=d.value;savePrefs();render();return;}
  appearanceDraft[d.fx]=d.value;render();demoEffect(d.fx==='glow'?'lift':d.fx);return;
@@ -2449,7 +2484,7 @@ if(d.pickFriend){targetDraft=d.pickFriend;playPane='friend-challenge';gameTab='n
 if(d.challengeColor){if(['white','random','black'].includes(d.challengeColor)){prefs.color=d.challengeColor;savePrefs();}return render();}
 if(d.gameVariant){if(customModes.includes(d.gameVariant)&&['bots','local'].includes(page)){customChoice=d.gameVariant;customMode=page==='bots'?'bots':'local';customInvites.clear();customMinutes=10;customIncrement=0;customRoomId=null;customSelection=null;customPromotion=null;return navigate('variant-setup');}selectGameVariant(d.gameVariant);return render();}
 if(d.variantDetail){variantDetail=d.variantDetail;render();app.querySelector('.variant-detail')?.scrollIntoView({block:'nearest',behavior:prefs.animations&&!prefs.reduceFlash?'smooth':'instant'});return;}
-if(d.variantStart){const [id,dest]=d.variantStart.split(':');if(customModes.includes(id)){customChoice=id;customMode=dest==='friend'?'friend':dest==='bots'?'bots':'local';customInvites.clear();customMinutes=10;customIncrement=0;customRoomId=null;customSelection=null;customPromotion=null;return navigate('variant-setup');}if(!variantById(id)?.ready)return;selectGameVariant(id);if(dest==='friend'){playPane='friend';targetDraft='';gameTab='new';showCustomChallenge=true;return navigate('play');}return navigate(dest);}
+if(d.variantStart){const [id,dest]=d.variantStart.split(':');if(customModes.includes(id)){customChoice=id;customMode=dest==='friend'?'friend':dest==='bots'?'bots':'local';customInvites.clear();customMinutes=10;customIncrement=0;customRoomId=null;customSelection=null;customPromotion=null;return navigate('variant-setup');}if(!variantById(id)?.ready)return;selectGameVariant(id);if(dest==='local')localSetup.variant=localTypes.includes(id)?id:'standard';if(dest==='friend'){playPane='friend';targetDraft='';gameTab='new';showCustomChallenge=true;return navigate('play');}return navigate(dest);}
 if(d.tournamentOpen){tournamentId=d.tournamentOpen;return navigate('tournaments');}
 if(d.tournamentBack!==undefined){tournamentId=null;return render();}
 if(d.tournamentAction)return sendTournament(d.tournamentAction);
