@@ -3,7 +3,8 @@ import {leaderboardEntries} from './leaderboard.js';
 import {historyOrders,normalizeHistoryOrder,gameDate,sortHistory} from './game-history.js';
 import {previewQueue,MAX_PREMOVES,PREMOVE_MS,knightElbow,isLegalReply} from './premoves.js';
 import { Chess } from 'chess.js';
-import { ranked, review, reviewMove, evaluate } from './engine.js';
+import { ranked, evaluate } from './engine.js';
+import {StockfishSession,stockfishReview,scoreText,centipawns,sanLine,SF_FULL,SF_LITE} from './stockfish.js';
 import { challenges as puzzles, challengeCategories, challengeDifficulties } from './challenges.js';
 import { BOTS, BOT_CATEGORIES, getBot, botLine, createBotSession } from './bots.js';
 import { botArtwork } from './bot-art.js';
@@ -286,8 +287,9 @@ let botSide='b',botTimer=null,analysis=null,reviewIndex=-1,authName='',authPassw
 let clock={whiteMs:600000,blackMs:600000,updated:Date.now(),increment:0},localResult=null;
 // A result is handled once per game; a late async review is ignored after a reset.
 let matchSerial=0,gameEndRun=0;
+let sfReviewJob=null;
 let gameEndUI={key:null,dismissed:false,expanded:false,progress:0,phase:'idle',summary:null,celebrationPlayed:false};
-const resetGameEnd=()=>{localDrawOffer=null;gameEndRun++;matchSerial++;gameEndUI={key:null,dismissed:false,expanded:false,progress:0,phase:'idle',summary:null,celebrationPlayed:false};};
+const resetGameEnd=()=>{cancelStockfishReview();localDrawOffer=null;gameEndRun++;matchSerial++;gameEndUI={key:null,dismissed:false,expanded:false,progress:0,phase:'idle',summary:null,celebrationPlayed:false};};
 let puzzleIndex=0,puzzle=null,puzzleNotice='',puzzleSolved=false;
 let challengeMode='practice',challengeCategory='all',challengeDifficulty='all',challengeOrder=[],challengeCursor=0;
 let challengeScore=0,challengeMisses=0,challengeStreak=0,challengeEnded=false,challengeExpiresAt=0,challengeSessionId=0;
@@ -457,7 +459,7 @@ function squareAtPointer(event,board){
   return String.fromCharCode(97+(flip?7-f:f))+(flip?row+1:8-row);
 }
 
-const pages={home:'Home',play:'Play',online:'Online chess',bots:'Play bots',local:'Play locally',variants:'Chess variants','variant-setup':'Variant setup','variant-room':'Variant match',tournaments:'Tournaments',leaderboard:'Leaderboard',game:'Game',waiting:'Game invitation',review:'Game review',friends:'Friends',spectate:'Spectate bot match',history:'Game history',profile:'Profile',settings:'Settings',puzzles:'Puzzles',learn:'Learn',login:'Sign in',register:'Create account'};
+const pages={home:'Home',play:'Play',online:'Online chess',bots:'Play bots',local:'Play locally',variants:'Chess variants','variant-setup':'Variant setup','variant-room':'Variant match',tournaments:'Tournaments',leaderboard:'Leaderboard',game:'Game',waiting:'Game invitation',review:'Game review',analysis:'Analysis',friends:'Friends',spectate:'Spectate bot match',history:'Game history',profile:'Profile',settings:'Settings',puzzles:'Puzzles',learn:'Learn',login:'Sign in',register:'Create account'};
 let activeChallengeId=null, roomLoading=false, polling=false, lastRoomError='';
 const isRoomId=id=>/^[a-f0-9]{24}$/.test(id||'');
 const inviteURL=id=>`${location.origin}/challenge/${id}`;
@@ -519,41 +521,45 @@ function gameEndKey(){
   const history=c.history();
   return [matchSerial,mode,gameId||'offline',result(),history.length,history[history.length-1]||'-'].join(':');
 }
-// Analyze a couple of moves at a time to avoid freezing the UI on longer games.
-async function makeEndReport(run,key,moves,side){
-  const work=new Chess(),counts={brilliant:0,excellent:0,good:0,mistake:0,blunder:0};
-  let included=0;
-  const rows=[];
-  try{
-    for(let i=0;i<moves.length;i++){
-      if(run!==gameEndRun||key!==gameEndUI.key)return;
-      const entry=reviewMove(work,moves[i]);
-      if(!side||(side==='w'?i%2===0:i%2===1)){
-        included++;
-        rows.push({number:Math.floor(i/2)+1,color:i%2===0?'white':'black',san:entry.san,label:entry.label,best:entry.best,loss:entry.loss});
-        const label=entry.label;
-        if(label==='Brilliant candidate')counts.brilliant++;
-        else if(label==='Best')counts.excellent++;
-        else if(label==='Good')counts.good++;
-        else if(label==='Mistake')counts.mistake++;
-        else if(label==='Blunder')counts.blunder++;
-      }
-      if(i%2===1||i===moves.length-1){
-        gameEndUI.progress=Math.round((i+1)/moves.length*100);
-        const bar=document.querySelector('#game-end-progress-bar'),caption=document.querySelector('#game-end-progress-text');
-        if(bar)bar.style.width=`${gameEndUI.progress}%`;
-        if(caption)caption.textContent=`Reviewing moves… ${gameEndUI.progress}%`;
-        await new Promise(resolve=>setTimeout(resolve,0));
-      }
-    }
-    if(run!==gameEndRun||key!==gameEndUI.key)return;
-    gameEndUI.summary={counts,included,scope:side?'Your moves':'Both players',rows};
-    gameEndUI.phase='done';render();
-  }catch(error){
-    if(run!==gameEndRun||key!==gameEndUI.key)return;
-    gameEndUI.phase='error';gameEndUI.message='Quick review was unavailable. You can still open the full review.';
-    render();
+function cancelStockfishReview(){sfReviewJob?.controller.abort();sfReviewJob=null;}
+function reviewJob(moves){
+ const key=JSON.stringify([matchSerial,moves]);
+ if(sfReviewJob?.key===key)return sfReviewJob;
+ cancelStockfishReview();
+ const job={key,controller:new AbortController(),progress:0,engine:SF_FULL,result:null,error:null};
+ sfReviewJob=job;
+ job.promise=stockfishReview(moves,{signal:job.controller.signal,onProgress:(progress,engine)=>{
+  if(sfReviewJob!==job)return;
+  job.progress=progress;job.engine=engine;
+  if(gameEndUI.phase==='running')gameEndUI.progress=progress;
+  for(const id of ['game-end-progress-bar','sf-review-progress-bar']){
+   const bar=document.getElementById(id);if(bar)bar.style.width=progress+'%';
   }
+  for(const id of ['game-end-progress-text','sf-review-progress-text']){
+   const caption=document.getElementById(id);if(caption)caption.textContent=engine+' · '+(progress?'Reviewing '+progress+'%':'Loading engine…');
+  }
+ }}).then(result=>(job.result=result)).catch(error=>{job.error=error;if(sfReviewJob===job)sfReviewJob=null;throw error;});
+ return job;
+}
+async function makeEndReport(run,key,moves,side){
+ const counts={brilliant:0,excellent:0,good:0,inaccuracy:0,mistake:0,blunder:0},rows=[];
+ try{
+  if(run!==gameEndRun||key!==gameEndUI.key)return;
+  const job=reviewJob(moves),result=await job.promise;
+  if(run!==gameEndRun||key!==gameEndUI.key)return;
+  for(const [i,entry] of result.rows.entries()){
+   if(side&&(i%2===0?'w':'b')!==side)continue;
+   rows.push({number:Math.floor(i/2)+1,color:i%2===0?'white':'black',...entry});
+   const kind={'Brilliant candidate':'brilliant',Best:'excellent',Good:'good',Inaccuracy:'inaccuracy',Mistake:'mistake',Blunder:'blunder'}[entry.label];
+   if(kind)counts[kind]++;
+  }
+  gameEndUI.summary={counts,included:rows.length,scope:side?'Your moves':'Both players',rows,engine:result.engine};
+  gameEndUI.phase='done';render();
+ }catch(error){
+  if(run!==gameEndRun||key!==gameEndUI.key)return;
+  gameEndUI.phase='error';gameEndUI.message='Stockfish review was unavailable. Try the full review again.';
+  render();
+ }
 }
 function prepareGameEnd(){
   if(page!=='game'||!result()||(mode==='online'&&!playerColor()))return;
@@ -601,9 +607,9 @@ function gameEndDialog(){
   }
   const score=r==='draw'?'½ – ½':r==='white'?'1 – 0':'0 – 1';
   const delta=mode==='online'&&g?.rated&&typeof g.delta==='number'&&p.side?g.delta*(p.side==='w'?1:-1):null;
-  const stats=[['brilliant','Brilliant candidates','!!'],['excellent','Excellent / best','★'],['good','Good','✓'],['mistake','Mistakes','?'],['blunder','Blunders','??']];
+  const stats=[['brilliant','Brilliant candidates','!!'],['excellent','Excellent / best','★'],['good','Good','✓'],['inaccuracy','Inaccuracies','!?'],['mistake','Mistakes','?'],['blunder','Blunders','??']];
   let report='';
-  if(gameEndUI.phase==='running')report=`<div class="end-report-loading" role="status"><div id="game-end-progress-text">Reviewing moves… ${gameEndUI.progress}%</div><div class="end-progress-track"><div id="game-end-progress-bar" style="width:${gameEndUI.progress}%"></div></div></div>`;
+  if(gameEndUI.phase==='running')report=`<div class="end-report-loading" role="status"><div id="game-end-progress-text">${esc(sfReviewJob?.engine||SF_FULL)} · ${gameEndUI.progress?'Reviewing '+gameEndUI.progress+'%':'Loading engine…'}</div><div class="end-progress-track"><div id="game-end-progress-bar" style="width:${gameEndUI.progress}%"></div></div></div>`;
   else if(gameEndUI.phase==='error')report=`<p class="end-report-empty">${esc(gameEndUI.message)}</p>`;
   else if(gameEndUI.summary){const {counts,included,scope}=gameEndUI.summary;
     const nonzero=stats.filter(([id])=>counts[id]>0);
@@ -613,7 +619,7 @@ function gameEndDialog(){
     const movesExpanded=rows.length?`<div class="end-move-review"><button type="button" class="end-more-toggle" data-do="toggleEndMoves" aria-controls="end-all-moves" aria-expanded="${gameEndUI.expanded}"><span>${ico('history',15)} ${gameEndUI.expanded?'Hide moves':'More · Show all moves'} <small>(${rows.length})</small></span>${ico('chevron',15)}</button>${gameEndUI.expanded?`<div class="end-move-list" id="end-all-moves" data-scroll-region="game-end-moves" role="list" aria-label="Your move-by-move review">${rows.map(row=>`<div class="end-move-entry" role="listitem"><span class="end-move-san"><small>${row.number}${row.color==='white'?'.':'…'}</small>${esc(row.san)}</span><div class="end-move-grade"><strong class="grade ${gradeClass[row.label]||'good'}">${esc(friendlyGrade[row.label]||row.label)}</strong>${row.best&&row.best!==row.san?`<small>Best: ${esc(row.best)}</small>`:''}</div></div>`).join('')}</div>`:''}</div>`:'';
     report=`<div class="end-review-head"><span>Quick move review</span><small>${esc(scope)} · ${included} moves</small></div>`+
       (nonzero.length?`<div class="end-stats">${nonzero.map(([id,label,symbol])=>`<div class="end-stat ${id}"><span>${symbol}</span><strong>${counts[id]}</strong><small>${label}</small></div>`).join('')}</div>`:`<p class="end-report-empty">${included?'No standout classifications in this game.':'No moves to analyze.'}</p>`)+
-      movesExpanded+'<p class="end-note">Lightweight estimates, not Stockfish analysis.</p>';
+      movesExpanded+`<p class="end-note">${esc(gameEndUI.summary.engine||SF_FULL)} · Brilliant candidates use Rookhouse's sacrifice criteria.</p>`;
   }
   return `<div class="board-result-screen ${p.kind}" data-render-key="result:${esc(gameEndUI.key)}" role="dialog" aria-modal="true" aria-labelledby="end-title"><section class="result-dialog ${p.kind}"><button type="button" class="result-close" data-do="dismissGameEnd" aria-label="Close game result">${ico('close',17)}</button><div class="result-symbol">${p.kind==='win'?ico('trophy',31):p.kind==='loss'?ico('game',31):ico('medal',31)}</div><p class="end-eyebrow">${gameEndUI.mate?'CHECKMATE':'MATCH FINISHED'}</p><h2 id="end-title">${p.headline}</h2><div class="result-score">${score}</div>${delta===null?'':`<p class="result-rating">${delta>=0?'+':''}${delta} Elo</p>`}${report}<div class="end-buttons"><button type="button" class="primary" data-do="review" ${c.history().length&&activeVariant()==='standard'?'':'disabled'}>${ico('chart',17)} Full game review</button><button type="button" class="subdued-btn" data-do="dismissGameEnd">View board</button></div></section></div>`;
 }
@@ -838,7 +844,7 @@ function navigate(p){
   if(p==='friends'&&page!=='friends')friendSearch='';
   if(p==='settings'&&page!=='settings')appearanceDraft=draftAppearance();
   if(p==='review'&&!analysis&&c.history().length)return analyze();
-  if(p!=='review'&&analysis){analysis=null;reviewIndex=-1;}
+  if(p!=='review'){reviewRun++;reviewPending=false;analysis=null;reviewIndex=-1;}
   if(p==='spectate'){promotionMoves=null;queue=[];}
   if(p.startsWith('variant-')){promotionMoves=null;queue=[];cancelBot();}
   page=p;
@@ -864,7 +870,7 @@ function route(){
   if(next===page&&renderedPage===page)return;
   if(next==='friends'&&page!=='friends')friendSearch='';
   if(next==='settings'&&page!=='settings')appearanceDraft=draftAppearance();
-  if(next!=='review'){analysis=null;reviewIndex=-1;}
+  if(next!=='review'){reviewRun++;reviewPending=false;analysis=null;reviewIndex=-1;}
   page=next;render();
 }
 window.addEventListener('popstate',()=>{route();if(['waiting','game'].includes(page)&&mode==='online')void loadRoom();});
@@ -1028,8 +1034,100 @@ async function clickSquare(s){
   await playChosenMove(moves[0]);
 }
 async function playChosenMove(m){const {from,to,promotion}=m;promotionMoves=null;if(mode==='online'){busy=true;await action('move',{game:gameId,move:{from,to,promotion}});busy=false;selected=null;render();}else localMove({from,to,promotion});}
-function graph(){if(!analysis?.length)return '';const vals=[0,...analysis.map(m=>evaluate(new Chess(m.fen)))];const points=vals.map((val,i)=>`${i*380/Math.max(1,vals.length-1)},${59-Math.max(-600,Math.min(600,val))/600*49}`).join(' ');return `<svg viewBox="0 0 380 118" aria-label="Game evaluation over time"><path d="M0 59H380" stroke="var(--border)" stroke-dasharray="3 4"/><polyline points="${points}" fill="none" stroke="#99d874" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;}
-function analyze(){if(activeVariant()!=='standard'){notice='Standard review is unavailable for '+variantName(activeVariant())+'.';render();return;}if(!c.history().length){notice='Make a move first, then open the game review.';render();return;}notice='Analyzing the game…';page='review';history.pushState(null,'',publicPath('review'));render();const moves=c.history();setTimeout(()=>{try{analysis=review(moves);reviewIndex=0;notice='';}catch(e){notice=e.message;}render();},60);}
+let reviewRun=0,reviewError='',reviewPending=false;
+function graph(){
+ if(!analysis?.length)return '';
+ const vals=[centipawns(sfReviewJob?.result?.initial||{type:'cp',value:0}),...analysis.map(m=>centipawns(m.score))];
+ const points=vals.map((val,i)=>`${i*380/Math.max(1,vals.length-1)},${59-Math.max(-600,Math.min(600,val))/600*49}`).join(' ');
+ return `<svg viewBox="0 0 380 118" aria-label="Stockfish evaluation over time"><path d="M0 59H380" stroke="var(--border)" stroke-dasharray="3 4"/><polyline points="${points}" fill="none" stroke="#99d874" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+async function analyze(){
+ if(mode==='online'&&!result()){notice='Game review opens after the online match finishes.';return render();}
+ if(activeVariant()!=='standard'){notice='Standard review is unavailable for '+variantName(activeVariant())+'.';return render();}
+ if(!c.history().length){notice='Make a move first, then open the game review.';return render();}
+ const run=++reviewRun,moves=c.history(),serial=matchSerial;
+ analysis=null;reviewPending=true;reviewError='';notice='';
+ page='review';if(location.hash!=='#/review')history.pushState(null,'',publicPath('review'));
+ const job=reviewJob(moves);render();
+ try{
+  const out=await job.promise;
+  if(run!==reviewRun||serial!==matchSerial||page!=='review')return;
+  analysis=out.rows;reviewIndex=0;
+ }catch(error){
+  if(run!==reviewRun||serial!==matchSerial||page!=='review')return;
+  reviewError='Stockfish could not finish this review. Please try again.';
+ }finally{if(run===reviewRun&&serial===matchSerial&&page==='review'){reviewPending=false;render();}}
+}
+let analysisPosition=new Chess(),analysisRevision=0,analysisSelected=null,analysisFlip=false,analysisPromote=null,liveAnalysis=null;
+function stopLiteAnalysis(){
+ liveAnalysis?.controller.abort();if(liveAnalysis?.timer)clearTimeout(liveAnalysis.timer);liveAnalysis=null;
+}
+function currentAnalysisPosition(){
+ return page==='analysis'?analysisPosition:page==='review'&&analysis?getBoardState():null;
+}
+function scheduleLiteAnalysis(){
+ const position=currentAnalysisPosition();
+ if(!position){stopLiteAnalysis();return;}
+ const fen=position.fen(),key=page+':'+fen+':'+position.history().join(' ');
+ if(liveAnalysis?.key===key)return;
+ stopLiteAnalysis();
+ const next={key,fen,controller:new AbortController(),loading:true,result:null,error:false};
+ liveAnalysis=next;
+ next.timer=setTimeout(async()=>{
+  let worker;
+  try{
+   worker=new StockfishSession('lite',{signal:next.controller.signal});
+   await worker.ready();
+   next.result=await worker.search(position,{movetime:450});
+  }catch(e){if(!next.controller.signal.aborted)next.error=true;}
+  finally{
+   worker?.close();
+   if(liveAnalysis===next&&!next.controller.signal.aborted){next.loading=false;render();}
+  }
+ },120);
+}
+function liteAnalysisPanel(position){
+ const state=liveAnalysis?.fen===position.fen()?liveAnalysis:null,score=state?.result?.score;
+ const pv=score?sanLine(position.fen(),score.pv).join(' '):'';
+ return `<section class="sf-live-panel" aria-live="polite"><div class="sf-title"><strong>${SF_LITE}</strong>${score?`<span class="sf-depth">Depth ${score.depth}</span>`:''}</div>
+ ${state?.error?'<p>Engine unavailable. <button type="button" class="quiet" data-sf-action="retry">Retry</button></p>':score?`<div class="sf-score"><strong>${scoreText(score)}</strong><small>White's perspective</small></div><div class="sf-line">${esc(pv||'Game over')}</div>`:'<p class="muted">Analyzing position…</p>'}
+ <small class="sf-license"><a href="/stockfish/SOURCE.txt" target="_blank" rel="noopener">Engine source and license</a> · <a href="/stockfish/COPYING.txt" target="_blank" rel="noopener">GPLv3</a></small></section>`;
+}
+function analysisLayout(){
+ const board=analysisPosition,dest=analysisSelected?board.moves({square:analysisSelected,verbose:true}).map(m=>m.to):[];
+ const squares=Array.from({length:64},(_,i)=>{
+  const j=analysisFlip?63-i:i,file=j%8,rank=8-Math.floor(j/8),sq='abcdefgh'[file]+rank,p=board.get(sq),dark=(file+Math.floor(j/8))%2===1;
+  return `<button type="button" class="square ${dark?'dark':'light'} ${analysisSelected===sq?'selected':''} ${dest.includes(sq)&&p?'capture-dest':''}" data-sf-square="${sq}" data-square="${sq}" aria-label="${sq}${p?' '+p.color+p.type:''}">${prefs.showCoords&&i%8===0?`<span class="rank ${dark?'on-dark':'on-light'}">${rank}</span>`:''}${prefs.showCoords&&i>=56?`<span class="file ${dark?'on-dark':'on-light'}">${sq[0]}</span>`:''}${p?pieceHTML(p,{square:sq}):''}${dest.includes(sq)?'<span class="dot"></span>':''}</button>`;
+ }).join('');
+ return `<div class="play-grid sf-analysis-grid"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('chart',16)} ANALYSIS BOARD</div>${pill(board.turn()==='w'?'White to move':'Black to move')}</div><div class="board board-main textured-board sf-analysis-board" ${boardAttr()}>${squares}</div>
+ ${analysisPromote?`<div class="sf-promotion">Promote to ${['q','r','b','n'].map(type=>`<button data-sf-promote="${type}" aria-label="${pieceLabels[type]}">${pieceHTML({color:board.turn(),type})}</button>`).join('')}</div>`:''}</div>
+ <section class="playpanel sf-analysis-controls"><div class="panel-name">Position analysis</div><div class="panel-inset">${liteAnalysisPanel(board)}<div class="sf-actions"><button data-sf-action="undo" ${!board.history().length?'disabled':''}>Undo</button><button data-sf-action="flip">Flip board</button><button data-sf-action="reset">Reset</button></div><label class="sf-fen-label">Load a position (FEN)<input id="sf-fen" placeholder="Paste FEN" autocomplete="off"></label><button class="subdued-btn full" data-sf-action="load">Load position</button><h3>Moves</h3><div class="sf-history">${esc(board.history().join(' ')||'No moves yet')}</div></div></section></div>`;
+}
+function analysisSquare(sq){
+ const board=analysisPosition,p=board.get(sq);
+ analysisPromote=null;
+ if(analysisSelected){
+  const moves=board.moves({square:analysisSelected,verbose:true}).filter(m=>m.to===sq);
+  if(moves.length){
+   if(moves.some(m=>m.promotion)){analysisPromote={from:analysisSelected,to:sq};return render();}
+   board.move(moves[0]);analysisSelected=null;return render();
+  }
+ }
+ analysisSelected=p?.color===board.turn()&&analysisSelected!==sq?sq:null;render();
+}
+function handleSfAction(action){
+ if(action==='retry'){stopLiteAnalysis();return render();}
+ if(action==='from-review'&&page==='review'&&analysis){analysisPosition=new Chess(getBoardState().fen());analysisRevision++;analysisSelected=null;analysisPromote=null;analysisFlip=flip;return navigate('analysis');}
+ if(page!=='analysis')return;
+ if(action==='flip'){analysisFlip=!analysisFlip;return render();}
+ if(action==='reset'){analysisPosition=new Chess();analysisRevision++;}
+ if(action==='undo')analysisPosition.undo();
+ if(action==='load'){
+  try{analysisPosition=new Chess(document.querySelector('#sf-fen').value.trim());analysisRevision++;notice='';}
+  catch{notice='Enter a valid chess FEN.';return render();}
+ }
+ analysisSelected=null;analysisPromote=null;render();
+}
 // Tactical challenge modes are local to this browser and never alter online Elo.
 const challengeShuffle=items=>items.slice().sort(()=>Math.random()-.5);
 const challengeToday=()=>new Date().toISOString().slice(0,10);
@@ -1178,6 +1276,7 @@ function playHub(){const invites=(state?.tournaments||[]).filter(t=>t.status==='
  ${playMenuCard('bots','Play a bot','Choose a rating and style','robot','#92b3cf')}
  ${playMenuCard('pane:friend','Play a friend','Send a private challenge','friends','#d8b68c')}
  ${playMenuCard('local','Play in person','Two players on one device','game','#b0c7a0')}
+ ${playMenuCard('analysis','Analysis board','Explore positions with Stockfish','chart','#94b7c5')}
  ${playMenuCard('tournaments','Tournaments',invites?`${invites} pending tournament ${invites===1?'invitation':'invitations'}`:'Compete in a private knockout','trophy','#d4b365')}
  ${playMenuCard('variants','Chess variants',variantInvites?`${variantInvites} pending variant ${variantInvites===1?'invitation':'invitations'}`:'Explore different rules','game','#a8c98e')}
  <div class="play-hub-links">${go('history',ico('history',16)+' Game history','quiet')}${go('leaderboard',ico('trophy',16)+' Leaderboard','quiet')}${go('friends',ico('eye',16)+' Spectate friends','quiet')}</div>
@@ -1597,8 +1696,9 @@ function playersPanel(){const me=getMe();if(!me)return `<div class="signin-panel
 function sidebarGamePanel(preview=false){if(page==='variants')return variantLibrary();return `<div class="playpanel play-hub-panel">${playPane==='hub'&&gameTab==='new'?'':matchTabs()}${gameTab==='new'?newGamePanel():gameTab==='games'?gamesPanel():playersPanel()}</div>`;}
 function gamePanel(){const r=result(),g=current(),isReview=page==='review',history=c.history();
 if(mode==='online'&&g&&!playerColor()&&!isReview)return `<section class="playpanel watch-panel"><div class="panel-name">${ico('eye',20)} Spectating</div><div class="panel-inset"><div class="watch-live-label">${r?'Finished':'<i class="watch-live-dot"></i> Live'}</div><h2>${esc(g.white)} vs. ${esc(g.black)}</h2><p class="muted">${esc(variantName(activeVariant()))} · Online match</p><div class="watch-status">${r?(r==='draw'?'Draw':esc(g[r])+' won'):'Live now'}</div>${variantStatus()}<p class="minor-hint">Read-only view. You cannot move pieces or resign this match.</p>${click('flip',ico('flip',17)+' Flip board','subdued-btn full')}${click('copyGame',ico('friend',17)+' Copy game link','subdued-btn full')}<h3>Moves <small>${g.moves.length}</small></h3><div class="move-scroller" data-scroll-region="spectator-moves">${g.moves.map((m,i)=>`<div class="move-pair"><span>${i+1}.</span><strong>${esc(m)}</strong></div>`).join('')||'<p class="muted">Waiting for the first move.</p>'}</div>${go('friends','Back to friends','primary full')}</div></section>`;
+if(isReview&&!analysis)return `<section class="playpanel live-panel"><div class="match-panel-title">Game review</div><div class="panel-inset">${reviewPending?`<div id="sf-review-progress-text" role="status">${esc(sfReviewJob?.engine||SF_FULL)} · ${sfReviewJob?.progress?'Reviewing '+sfReviewJob.progress+'%':'Loading engine…'}</div><div class="end-progress-track"><div id="sf-review-progress-bar" style="width:${sfReviewJob?.progress||0}%"></div></div>`:`<p>${esc(reviewError||'Open a completed game to review its moves.')}</p><button class="subdued-btn full" data-do="review">Retry review</button>`}<button class="quiet full" data-do="closeReview">Back to board</button></div></section>`;
 if(!isReview)return `<section class="playpanel live-panel game-live-simplified"><div class="match-panel-title">${ico('game',19)} ${mode==='online'?'Online match':mode==='bot'?'Bot match':'Local match'} ${mode==='online'&&g?.rated?pill('Rated','rated-pill'):''}</div><div class="live-playing-illustration">${ico(r?'trophy':c.isCheck()?'bolt':'game',32)}<h3>${r?'Game finished':c.isCheck()?'King in check':`${c.turn()==='w'?'White':'Black'} to move`}</h3><p>${r?(laserGame()?'Open the game result.':'Open the game result to see the quick review.'):mode==='bot'?'Playing against a bot.':mode==='online'?'Play your move when it’s your turn.':'Pass the device after each move.'}</p></div>${variantStatus()}${laserControls()}${mode==='bot'?watchShareControl():''}<div class="game-actions">${g?.tournamentId?`<button class="primary full" data-tournament-open="${esc(g.tournamentId)}">${ico('trophy',18)} Tournament bracket</button>`:''}${mode==='online'&&gameId?click('copyGame',`${ico('friend',17)} Copy game link`,'full'):''}${r?click('openGameEnd',`${ico('trophy',17)} Show result`,'full'):''}${click('flip',`${ico('flip',17)} Flip board`)}${!r&&queue.length?click('cancelPremove',`Cancel premoves (${queue.length}/5)`,'full cancel-queue'):''}${!r?drawControls()+click('resign','Resign'):activeVariant()!=='standard'?'':click('review',`${ico('chart',17)} Full review`)}</div><div class="panel-footnote">${mode==='online'?'Online moves are validated by the server.':'Practice games do not affect online Elo.'}<br>Right-drag to predict · Right-click to mark a square</div></section>`;
-return `<section class="playpanel live-panel"><div class="match-panel-title">${ico('game',19)} ${isReview?'Game review':mode==='online'?'Online match':mode==='bot'?'Bot match':'Local match'} ${mode==='online'&&g?.rated?pill('Rated','rated-pill'):''}</div>${r?`<div class="result-block"><strong>${r==='draw'?'½ – ½':r==='white'?'1 – 0':'0 – 1'}</strong><small>${r==='draw'?'Draw':`${r==='white'?'White':'Black'} wins`}</small></div>`:''}${isReview&&analysis?`<div class="reviewgraph"><div class="panel-caption">EVALUATION TREND</div>${graph()}<p>Approximate evaluation. Green indicates White's advantage.</p></div>`:''}<div class="moves-title">${ico('history',16)} Moves ${history.length?`<span>${history.length} played</span>`:''}</div><div class="move-scroller">${isReview&&analysis?analysis.map((m,i)=>`<button class="reviewrow ${reviewIndex===i?'chosen':''}" data-review="${i}"><span>${Math.floor(i/2)+1}${i%2?'…':'.'} ${esc(m.san)}</span><span class="grade ${m.label.toLowerCase().split(' ')[0]}">${esc(m.label)}</span><small>Best: ${esc(m.best)} · loss ${m.loss} cp</small></button>`).join(''):history.length?Array.from({length:Math.ceil(history.length/2)},(_,i)=>`<div class="move-pair"><span>${i+1}.</span><strong>${esc(history[i*2])}</strong><strong>${esc(history[i*2+1]||'')}</strong></div>`).join(''):'<div class="list-empty">The move list will appear here once you start playing.</div>'}</div>${isReview&&analysis?`<div class="reviewbuttons">${click('reviewBack',`${ico('back',15)} Previous`)}${click('reviewNext',`Next ${ico('arrow',15)}`)}</div>${click('closeReview','Back to board','full')}`:`<div class="game-actions">${click('review',`${ico('chart',17)} Game review`,'full')}${click('flip',`${ico('flip',17)} Flip board`)}${!r?click('resign','Resign'):''}</div>`}<div class="panel-footnote">${mode==='online'?'Online moves are validated by the server.':'Practice games do not affect online Elo.'}<br>Right-drag to predict · Right-click to mark a square</div></section>`;}
+return `<section class="playpanel live-panel"><div class="match-panel-title">${ico('game',19)} ${isReview?'Game review':mode==='online'?'Online match':mode==='bot'?'Bot match':'Local match'} ${mode==='online'&&g?.rated?pill('Rated','rated-pill'):''}</div>${r?`<div class="result-block"><strong>${r==='draw'?'½ – ½':r==='white'?'1 – 0':'0 – 1'}</strong><small>${r==='draw'?'Draw':`${r==='white'?'White':'Black'} wins`}</small></div>`:''}${isReview&&analysis?`<div class="reviewgraph"><div class="panel-caption">EVALUATION TREND</div>${graph()}<p>${esc(sfReviewJob?.result?.engine||SF_FULL)} · White's perspective</p></div>${liteAnalysisPanel(getBoardState())}`:''}<div class="moves-title">${ico('history',16)} Moves ${history.length?`<span>${history.length} played</span>`:''}</div><div class="move-scroller">${isReview&&analysis?analysis.map((m,i)=>`<button class="reviewrow ${reviewIndex===i?'chosen':''}" data-review="${i}"><span>${Math.floor(i/2)+1}${i%2?'…':'.'} ${esc(m.san)}</span><span class="grade ${m.label.toLowerCase().split(' ')[0]}">${esc(m.label)}</span><small>Best: ${esc(m.best)} · loss ${m.loss} cp</small></button>`).join(''):history.length?Array.from({length:Math.ceil(history.length/2)},(_,i)=>`<div class="move-pair"><span>${i+1}.</span><strong>${esc(history[i*2])}</strong><strong>${esc(history[i*2+1]||'')}</strong></div>`).join(''):'<div class="list-empty">The move list will appear here once you start playing.</div>'}</div>${isReview&&analysis?`<div class="reviewbuttons">${click('reviewBack',`${ico('back',15)} Previous`)}${click('reviewNext',`Next ${ico('arrow',15)}`)}</div><button class="subdued-btn full" data-sf-action="from-review">Explore position</button>${click('closeReview','Back to board','full')}`:`<div class="game-actions">${click('review',`${ico('chart',17)} Game review`,'full')}${click('flip',`${ico('flip',17)} Flip board`)}${!r?click('resign','Resign'):''}</div>`}<div class="panel-footnote">${mode==='online'?'Online moves are validated by the server.':'Practice games do not affect online Elo.'}<br>Right-drag to predict · Right-click to mark a square</div></section>`;}
 function roomGate(kind){
   const name=kind==='game'?'Private game room':'Chess invitation';
   const loading=roomLoading&&token;
@@ -2241,6 +2341,10 @@ function customPresentations(key,position,result,orientation=()=>'normal',select
  });
 }
 function currentBoardPresentations(){
+ if(page==='analysis'){
+  const ply=analysisPosition.history().length;
+  return [{key:'sf-analysis:'+analysisRevision,selector:'.sf-analysis-board',orientation:analysisFlip?'flipped':'normal',stamp:ply,ply,fen:analysisPosition.fen(),move:moveDetails(analysisPosition.history({verbose:true}).at(-1)),selection:analysisSelected}];
+ }
  if(page==='learn'&&lessonRun){
   const chess=lessonBoard(),ply=chess.history().length;
   return [{key:'lesson:'+lessonRun.id+':'+lessonRun.revision,selector:'#lesson-board',orientation:lessonSide()==='b'?'flipped':'normal',stamp:ply,ply,fen:chess.fen(),move:moveDetails(chess.history({verbose:true}).at(-1)),selection:lessonRun.selected}];
@@ -2382,6 +2486,7 @@ else if(page==='game'||page==='review')content=boardLayout(page);
 else if(page==='waiting')content=waitingView();
 else if(page==='bots')content=setupLayout(true);
 else if(page==='local'){content=localSetupView();primeLocalArtwork();}
+else if(page==='analysis')content=analysisLayout();
 else if(page==='friends')content=friendsView();
 else if(page==='spectate')content=watchView();
 else if(page==='history')content=me?historyPanel(mine):gate('Your game history','Sign in to see your previous online matches.');
@@ -2397,7 +2502,7 @@ if(page!==renderedPage)document.querySelector('#laser-fx')?.remove();
 renderMarkup(app,`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':page==='home'?'mobile-home-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content enter" data-render-key="page:${page}">${content}</div></main>${isAuth?'':mobileDock()}${toast()}${promotionChooser()}<div id="celebration-root" data-render-key="celebration:${page}"></div>`);
 if(watchKey()&&((page==='game'&&result())||(page==='variant-room'&&customLocal?.position.result)))queueMicrotask(()=>void publishWatchTick());
 if(renderedPage!==page)document.title=(page==='puzzles'?'Puzzles':pages[page]||'Chess')+' · Rookhouse';
-renderedPage=page;restoreScroll(previousScroll);pieceDrag.reconcile();
+renderedPage=page;restoreScroll(previousScroll);pieceDrag.reconcile();scheduleLiteAnalysis();
 for(const effect of effects)effect(playLaserEffect);
 if(page!=='settings')requestAnimationFrame(maybeIntro);
 if(page==='spectate')updateWatchClocks();else if(page==='variant-room')updateCustomClocks();else updateClocks();
@@ -2431,6 +2536,9 @@ app.addEventListener('change',e=>{const el=e.target;if(el.dataset.localField){co
  }render();return;}if(el.dataset.selectPref){prefs[el.dataset.selectPref]=el.value;savePrefs();render();return;}if(el.id==='color'){prefs.color=el.value;savePrefs();return;}if(el.id==='minutes'||el.id==='increment'){prefs.minutes=Math.max(1,Math.min(60,Number(document.querySelector('#minutes')?.value||prefs.minutes)));prefs.increment=Math.max(0,Math.min(30,Number(document.querySelector('#increment')?.value??prefs.increment)));savePrefs();render();return;}});
 app.addEventListener('submit',e=>{if(e.target.id!=='auth-form')return;e.preventDefault();action(page,{name:authName,password:authPassword});});
 app.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.sfAction)return handleSfAction(d.sfAction);
+if(d.sfSquare&&page==='analysis'){setSelectionOrigin(b,event);return analysisSquare(d.sfSquare);}
+if(d.sfPromote&&page==='analysis'&&analysisPromote){analysisPosition.move({...analysisPromote,promotion:d.sfPromote});analysisSelected=null;analysisPromote=null;return render();}
 if(d.localSwap!==undefined){const names=localPlayers(localSetup,currentUserName());localSetup.white=names.black;localSetup.black=names.white;return render();}
 if(d.fx){
  if(d.fx==='dock'){prefs.dock=d.value;savePrefs();render();return;}
@@ -2683,6 +2791,11 @@ function pieceDragContext(event){
     const pc=gameDragPiece(from),source=board.querySelector(`[data-piece="${from}"]`);
     return pc&&source?{kind:'game',board,from,source,pc,session:gameId||matchSerial}:null;
   }
+  if(page==='analysis'&&!analysisPromote){
+    const board=event.target.closest('.sf-analysis-board'),from=event.target.closest('[data-sf-square]')?.dataset.sfSquare;
+    const pc=isBoardSquare(from)?analysisPosition.get(from):null,source=board?.querySelector(`[data-piece="${from}"]`);
+    return pc?.color===analysisPosition.turn()&&source?{kind:'analysis',board,from,source,pc,session:analysisPosition.fen()}:null;
+  }
   if(page==='learn'&&lessonCanMove()){
     const board=event.target.closest('#lesson-board'),from=event.target.closest('[data-lesson-square]')?.dataset.lessonSquare;
     const pc=isBoardSquare(from)?lessonBoard().get(from):null,source=board?.querySelector(`[data-piece="${from}"]`);
@@ -2735,6 +2848,10 @@ function resolvePieceDrop(drag,event){
       void playChosenMove(moves[0]);
     }};
   }
+  if(kind==='analysis'){
+    if(page!=='analysis'||session!==analysisPosition.fen()||!analysisPosition.moves({square:from,verbose:true}).some(m=>m.to===to))return {square};
+    return {commit:rect=>{rememberDragLanding(board,from,to,rect);analysisSelected=from;analysisSquare(to);}};
+  }
   if(kind==='lesson'){
     if(page!=='learn'||!lessonCanMove()||session!==lessonRun.id||drag.revision!==lessonRun.revision||!lessonBoard().moves({square:from,verbose:true}).some(m=>m.to===to))return {square};
     return {commit:rect=>{rememberDragLanding(board,from,to,rect);tryLessonMove(from,to);}};
@@ -2765,7 +2882,7 @@ function dragTargets({kind,index,from}){
     const board=getCustomRoom()?.position.boards[index];
     return board?customLegal(board).filter(m=>m.from===from).map(m=>m.to):[];
   }
-  const position=kind==='lesson'?lessonBoard():kind==='puzzle'?puzzle:c;
+  const position=kind==='analysis'?analysisPosition:kind==='lesson'?lessonBoard():kind==='puzzle'?puzzle:c;
   return position.moves({square:from,verbose:true}).map(m=>m.to);
 }
 const pieceDrag=installPieceDrag(app,{
