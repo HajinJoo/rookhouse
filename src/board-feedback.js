@@ -68,7 +68,16 @@ export function clonePieceVisual(piece, rect=piece.getBoundingClientRect()) {
     backgroundImage:computed.backgroundImage,backgroundSize:computed.backgroundSize,
     backgroundPosition:computed.backgroundPosition,backgroundRepeat:computed.backgroundRepeat
   });
+  // Only tabletop pieces have an independent turn angle. Keep it on detached artwork.
+  if(piece.closest('.local-piece-turning')&&computed.rotate!=='none'&&computed.rotate!=='0deg'){
+    clone.dataset.turnAngle=computed.rotate;
+    clone.style.transform=turnGhost(clone);
+  }
   return clone;
+}
+export function turnGhost(ghost,transform='none'){
+ const angle=ghost.dataset.turnAngle;
+ return angle?(transform==='none'?'':transform+' ')+'rotate('+angle+')':transform;
 }
 
 export function rememberDragLanding(board,from,to,rect) {
@@ -89,7 +98,7 @@ function capturedVisual(board,piece) {
 }
 export function captureArt(ghost,style,delay=0){
  if(!['shatter','ascend','burst'].includes(style))return false;
- const run=(el,frames,duration)=>el.animate(frames,{delay,duration,easing:'cubic-bezier(.18,.72,.3,1)',fill:'both'}).finished.catch(()=>{}).finally(()=>el.remove());
+ const run=(el,frames,duration)=>el.animate(el.dataset.turnAngle?frames.map(frame=>({...frame,transform:turnGhost(el,frame.transform)})):frames,{delay,duration,easing:'cubic-bezier(.18,.72,.3,1)',fill:'both'}).finished.catch(()=>{}).finally(()=>el.remove());
  if(style==='shatter'){
   for(let i=0;i<9;i++){
    const bit=ghost.cloneNode(false),x=i%3,y=Math.floor(i/3);
@@ -122,12 +131,13 @@ function showCapture(board,capture,delay,style) {
   Object.assign(ghost.style,{left:p.left+'px',top:p.top+'px',width:p.width+'px',height:p.height+'px'});
   board.append(ghost);
   if(captureArt(ghost,style,delay))return;
-  const animation=ghost.animate([
+  const frames=[
     {transform:'translate(0,0) rotate(0deg)',opacity:1},
     {transform:'translate(-3%,-2%) rotate(-3deg)',opacity:.97,offset:.18},
     {transform:'translate(3%,-6%) rotate(3deg)',opacity:.78,offset:.36},
     {transform:'translate(0,-28%) rotate(0deg) scale(.88)',opacity:0}
-  ],{delay,duration:145,easing:'ease-out',fill:'both'});
+  ];
+  const animation=ghost.animate(ghost.dataset.turnAngle?frames.map(frame=>({...frame,transform:turnGhost(ghost,frame.transform)})):frames,{delay,duration:145,easing:'ease-out',fill:'both'});
   animation.finished.catch(()=>{}).finally(()=>ghost.remove());
 }
 // Distances are relative to the piece so timing is stable across screen sizes.

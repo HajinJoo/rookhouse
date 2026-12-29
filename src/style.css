@@ -1596,3 +1596,9 @@ body[data-page=local] .page-header .header-copy{visibility:hidden}
 #sf-review-progress-bar{height:100%;background:var(--accent);transition:width .2s}
 .live-panel>.sf-live-panel{margin:10px 14px}
 @media(max-width:720px){.sf-analysis-grid{grid-template-columns:minmax(0,1fr);max-width:600px;margin:auto}}
+
+/* Tabletop orientation is independent of square coordinates and player rows. */
+.local-piece-turning #main-board .piece{rotate:0deg}
+.local-piece-turning.facing-180 #main-board .piece{rotate:180deg}
+html:not(.no-motion) .local-piece-turning #main-board .piece{transition:rotate .20s ease-in-out}
+@media(prefers-reduced-motion:reduce){.local-piece-turning #main-board .piece{transition:none!important}}

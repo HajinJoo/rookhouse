@@ -1,4 +1,4 @@
-import {clonePieceVisual} from './board-feedback.js';
+import {clonePieceVisual,turnGhost} from './board-feedback.js';
 
 function rippleOrigin(square,event){
   if(!square)return {x:50,y:50};
@@ -70,7 +70,7 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets
   }
   function place(drag,event){
     const x=event.clientX,y=event.clientY-drag.lift;
-    drag.ghost.style.transform=transformAt(x,y,drag.scale);
+    drag.ghost.style.transform=turnGhost(drag.ghost,transformAt(x,y,drag.scale));
     if(drag.marker)drag.marker.style.transform=transformAt(event.clientX,event.clientY);
   }
   root.addEventListener('dragstart',event=>{
@@ -145,7 +145,7 @@ export function installPieceDrag(root,{context,resolve,onInvalid,animate,targets
         returning=drag;
         drag.returnAnimation=drag.ghost.animate([
           {transform:drag.ghost.style.transform},
-          {transform:transformAt(target.left+target.width/2,target.top+target.height/2)}
+          {transform:turnGhost(drag.ghost,transformAt(target.left+target.width/2,target.top+target.height/2))}
         ],{duration:115,easing:'cubic-bezier(.2,.8,.25,1)',fill:'forwards'});
         drag.returnAnimation.finished.catch(()=>{}).finally(()=>{
           if(returning===drag){returning=null;clean(drag);}
