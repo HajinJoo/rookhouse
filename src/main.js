@@ -459,7 +459,7 @@ function squareAtPointer(event,board){
   return String.fromCharCode(97+(flip?7-f:f))+(flip?row+1:8-row);
 }
 
-const pages={home:'Home',play:'Play',online:'Online chess',bots:'Play bots',local:'Play locally',variants:'Chess variants','variant-setup':'Variant setup','variant-room':'Variant match',tournaments:'Tournaments',leaderboard:'Leaderboard',game:'Game',waiting:'Game invitation',review:'Game review',analysis:'Analysis',friends:'Friends',spectate:'Spectate bot match',history:'Game history',profile:'Profile',settings:'Settings',puzzles:'Puzzles',learn:'Learn',login:'Sign in',register:'Create account'};
+const pages={home:'Home',play:'Play',online:'Online chess',bots:'Play bots',local:'Play locally',variants:'Chess variants','variant-setup':'Variant setup','variant-room':'Variant match',tournaments:'Tournaments',leaderboard:'Leaderboard',game:'Game',waiting:'Game invitation',review:'Game review',analysis:'Analysis',friends:'Friends',spectate:'Spectate bot match',history:'Game history',profile:'Profile',settings:'Settings',puzzles:'Puzzles',learn:'Learn',login:'Sign in',register:'Create account','google-return':'Google sign-in'};
 let activeChallengeId=null, roomLoading=false, polling=false, lastRoomError='';
 const isRoomId=id=>/^[a-f0-9]{24}$/.test(id||'');
 const inviteURL=id=>`${location.origin}/challenge/${id}`;
@@ -1869,7 +1869,59 @@ function localSetupView(){
 }
 function setupPanel(bot=false){return `<div class="setup-card ${bot?'personality-setup':''}"><div class="panel-name"><button class="quiet" data-page="play" aria-label="Back to Play">${ico('back',18)}</button>${bot?'Play a bot':'Play on one device'}</div><div class="panel-inset" ${bot?'data-scroll-region="bot-setup-panel"':''}>${bot?botPicker():''}<label class="panel-caption">PLAY AS</label><select id="color">${['random','white','black'].map(col=>`<option value="${col}" ${col===prefs.color?'selected':''}>${col[0].toUpperCase()+col.slice(1)}</option>`).join('')}</select><div class="panel-caption">GAME TYPE</div>${gameTypePicker()}${bot&&laserChoice?'<p class="minor-hint">Hold Ctrl and press comma (,) together on your turn after moving your first pawn.</p>':''}<div class="panel-caption">TIME CONTROL</div>${timePicker()}${bot?'':`<button class="primary full big-start" data-do="local">Start local match ${ico('arrow',17)}</button>`}</div>${bot?`<div class="bot-start-footer"><button class="primary full big-start" data-do="bot">Play ${esc(getBot(selectedBotId).name)} ${ico('arrow',17)}</button></div>`:''}</div>`;}
 function setupLayout(bot=false){return `<div class="play-grid mobile-play-preview ${bot?'bot-setup-grid':''}"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('game',15)} GAME PREVIEW</div></div><div class="player preview-player">${bot?botAvatar(getBot(selectedBotId),'small'):userAvatar('Player 2')}<div><strong>${bot?esc(getBot(selectedBotId).name):'Player 2'}</strong><small>${bot?getBot(selectedBotId).elo+' Elo':'Local opponent'}</small></div><span class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</span></div>${boardView(false)}<div class="player preview-player">${userAvatar('You')}<div><strong>${esc(currentUserName()||'You')}</strong><small>White pieces</small></div><span class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</span></div></div>${setupPanel(bot)}</div>`;}
-function authView(){const login=page==='login';return `<div class="auth-scene"><div class="auth-graphic"><img src="/club.svg" alt=""></div><div class="auth-panel"><div class="auth-logo">${mark} Rookhouse</div><h1>${login?'Sign in':'Create your account'}</h1><form id="auth-form"><label>Username<input id="name" placeholder="Your username" autocomplete="username" minlength="3" maxlength="20" value="${esc(authName)}" required></label><label>Password<input id="password" placeholder="${login?'Your password':'At least 8 characters'}" autocomplete="${login?'current-password':'new-password'}" minlength="8" type="password" value="${esc(authPassword)}" required></label><button class="primary big-start full" type="submit">${login?'Sign in':'Create account'} ${ico('arrow',19)}</button></form><p class="auth-swap">${login?'New to Rookhouse?':'Already have an account?'} ${go(login?'register':'login',login?'Create an account':'Sign in','quiet')}</p></div></div>`;}
+let googleEnabled=null,googleLoading=false,googleBusy=false,googleReturnStarted=false,googleChoice=false,googleFormChoice='existing',googleError='';
+const googleButton=(label='Continue with Google')=>`<button type="button" class="google-button" data-google-start="login" ${googleEnabled!==true||googleBusy?'disabled':''}><span class="google-mark" aria-hidden="true">G</span>${googleEnabled===null?'Checking Google sign-in…':label}</button>`;
+const googleAvailability=()=>googleEnabled===false?'<p class="minor-hint">Google sign-in is currently unavailable. You can still use your Rookhouse password.</p>':'';
+async function checkGoogleConfig(){
+  if(googleEnabled!==null||googleLoading)return;
+  googleLoading=true;
+  try{const r=await fetch('/api/google?config=1',{cache:'no-store'});googleEnabled=r.ok&&(await r.json()).enabled===true;}catch{googleEnabled=false;}
+  googleLoading=false;
+  if(['login','register'].includes(page)||(page==='settings'&&settingsSection==='account'))render();
+}
+async function googleRequest(action,data={}){
+  const r=await fetch('/api/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...data})});
+  const j=await r.json();if(!r.ok)throw Error(j.error||'Google sign-in failed.');return j;
+}
+async function startGoogle(intent,password){
+  if(googleBusy||googleEnabled!==true)return;
+  googleBusy=true;googleError='';render();
+  try{const {url}=await googleRequest('start',{intent,password});const target=new URL(url);if(target.origin!=='https://accounts.google.com')throw Error('Invalid Google sign-in link.');location.assign(target.href);}
+  catch(e){googleBusy=false;googleError=e.message;notice=e.message;render();}
+}
+async function finishGoogle(data={}){
+  if(googleBusy)return;
+  googleBusy=true;googleError='';render();
+  try{
+    const response=await googleRequest('finish',data);
+    if(response.needsChoice){googleChoice=true;return;}
+    if(!response.token)throw Error('Google sign-in did not finish.');
+    token=response.token;localStorage.setItem('rook-token',token);state=null;authPassword='';
+    await api('state');googleChoice=false;googleReturnStarted=false;googleBusy=false;
+    if(response.linked){settingsSection='account';navigate('settings');notice='Google linked to your existing account.';return;}
+    const returnTo=sessionStorage.getItem('rook-auth-return');sessionStorage.removeItem('rook-auth-return');
+    if(returnTo&&/^\/(?:game|challenge)\/[a-f0-9]{24}$/.test(returnTo)){history.replaceState(null,'',returnTo);route();await loadRoom();return;}
+    if(returnTo&&/^\/#\/(?:variant-room|spectate)\/[a-f0-9]{24}$/.test(returnTo)){history.replaceState(null,'',returnTo);route();return;}
+    navigate('home');
+  }catch(e){googleError=e.message;}
+  finally{googleBusy=false;render();}
+}
+function beginGoogleReturn(){
+  if(googleReturnStarted)return;
+  googleReturnStarted=true;
+  const error=new URLSearchParams(location.search).get('googleError');
+  if(error){history.replaceState(null,'','/#/google-return');googleError=error==='cancelled'?'Google sign-in was cancelled.':error==='expired'?'Google sign-in expired. Please start again.':'Google could not verify your sign-in. Please try again.';render();return;}
+  void finishGoogle();
+}
+function googleReturnView(){
+  const existing=googleFormChoice==='existing';
+  return `<div class="auth-scene"><div class="auth-graphic"><img src="/club.svg" alt=""></div><div class="auth-panel"><div class="auth-logo">${mark} Rookhouse</div><h1>${googleChoice?'Finish signing in':'Google sign-in'}</h1>${googleChoice?`<p class="muted">Keep your existing Rookhouse account, or choose a username for a new one.</p><div class="google-choices"><button type="button" data-google-choice="existing" aria-pressed="${existing}">Link existing account</button><button type="button" data-google-choice="new" aria-pressed="${!existing}">Create account</button></div><form id="google-finish-form"><label>Username<input name="name" autocomplete="username" minlength="3" maxlength="20" required></label>${existing?'<label>Rookhouse password<input name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>':''}<button class="primary full big-start" type="submit" ${googleBusy?'disabled':''}>${googleBusy?'Please wait…':existing?'Link and sign in':'Create account'}</button></form>`:'<p role="status">'+(googleError?'Sign-in did not finish.':'Verifying your Google account…')+'</p>'}${googleError?`<p class="google-error" role="alert">${esc(googleError)}</p>`:''}<p class="auth-swap">${go('login','Back to sign in','quiet')}</p></div></div>`;
+}
+function googleAccountSettings(me){
+  return `<div class="google-account"><h3>Google sign-in</h3>${me.googleLinked?'<p class="google-linked" role="status">✓ Google account linked</p><p class="minor-hint">You can sign in with your linked Google account'+(me.hasPassword?' or your Rookhouse password.':'.')+'</p>':`<p class="minor-hint">Connect Google without changing your username, rating, friends or games.</p>${googleEnabled===true?`<form id="google-link-form"><label>Confirm your Rookhouse password<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><button class="google-button" type="submit" ${googleBusy?'disabled':''}><span class="google-mark" aria-hidden="true">G</span>Link Google account</button></form>`:googleAvailability()||'<p class="minor-hint">Checking Google sign-in…</p>'}`}</div>`;
+}
+
+function authView(){const login=page==='login';return `<div class="auth-scene"><div class="auth-graphic"><img src="/club.svg" alt=""></div><div class="auth-panel"><div class="auth-logo">${mark} Rookhouse</div><h1>${login?'Sign in':'Create your account'}</h1><form id="auth-form"><label>Username<input id="name" placeholder="Your username" autocomplete="username" minlength="3" maxlength="20" value="${esc(authName)}" required></label><label>Password<input id="password" placeholder="${login?'Your password':'At least 8 characters'}" autocomplete="${login?'current-password':'new-password'}" minlength="8" type="password" value="${esc(authPassword)}" required></label><button class="primary big-start full" type="submit">${login?'Sign in':'Create account'} ${ico('arrow',19)}</button></form><div class="google-divider"><span>or</span></div>${googleButton()}${googleAvailability()}<p class="auth-swap">${login?'New to Rookhouse?':'Already have an account?'} ${go(login?'register':'login',login?'Create an account':'Sign in','quiet')}</p></div></div>`;}
 async function runFriendRequest(actionName,data){
   if(friendRequestBusy)return;
   friendRequestBusy=true;
@@ -1965,7 +2017,7 @@ if(settingsSection==='board')content=`<section><h2>Board & pieces</h2><p class="
 if(settingsSection==='gameplay')content=`<section><h2>Gameplay</h2><label class="set-input">Move method<select data-select-pref="moveMode"><option value="both" ${prefs.moveMode==='both'?'selected':''}>Drag or click</option><option value="click" ${prefs.moveMode==='click'?'selected':''}>Click squares only</option><option value="drag" ${prefs.moveMode==='drag'?'selected':''}>Drag or click (touch fallback)</option></select></label>${toggleOption('premoves','Enable premoves','Queue up to five moves during your opponent’s turn. Each uses 0.1 seconds.',prefs.premoves)}${toggleOption('flipBoard','Flip initial board orientation','Start local boards from Black’s viewpoint.',prefs.flipBoard)}${toggleOption('showCoords','Display board coordinates','Small file and rank letters inside squares.',prefs.showCoords)}<h3>Move demonstration</h3><div class="demo-board">${miniBoard()}</div></section>`;
 if(settingsSection==='interface')content=flairSettings(prefs)+`<section><h2>Interface</h2>${toggleOption('animations','Interface animations','Use springy, softly bouncing transitions.',prefs.animations)}${toggleOption('reduceFlash','Reduce visual effects','Avoid highly decorative motion and flashes.',prefs.reduceFlash)}<h3>Motion feel</h3><div class="animation-choice">${[['soft','Soft & gentle'],['spring','Chewy spring'],['snappy','Snappy'],['elastic','Extra bouncy']].map(([id,label])=>`<button class="${prefs.animationStyle===id?'selected':''}" data-motion-style="${id}">${label}</button>`).join('')}</div><div class="spring-demo"><div class="spring-dot">♞</div><p>Hover the piece to preview the spring motion.</p></div></section>`;
 if(settingsSection==='sound')content=`<section><h2>Sound & effects</h2>${toggleOption('sound','Play move sounds','Quiet cues for moves, captures, selections, and live spectating.',prefs.sound)}${toggleOption('animations','Piece animations','Pieces glide into their squares.',prefs.animations)}<h3>Win celebration</h3><label class="set-input">Finish effect<select data-select-pref="celebration"><option value="confetti" ${prefs.celebration==='confetti'?'selected':''}>Confetti</option><option value="glow" ${prefs.celebration==='glow'?'selected':''}>Glow</option><option value="none" ${prefs.celebration==='none'?'selected':''}>No celebration</option></select></label><div class="effect-preview">♛ ${click('testSound',`${ico('volume',16)} Test move sound`,'subdued-btn')} ${click('testCelebration','Preview celebration','subdued-btn')}</div></section>`;
-if(settingsSection==='account')content=`<section><h2>Account</h2>${getMe()?`<div class="account-banner">${userAvatar(getMe().name,true)}<div><strong>${esc(getMe().name)}</strong><small>${getMe().rating} Elo</small></div></div>${click('logout',`${ico('logout',17)} Sign out`,'subdued-btn')}`:`<p>Sign in to keep your chess club profile across devices.</p>${go('login','Sign in','primary')}`}<p class="minor-hint">Board appearance and motion preferences are stored in this browser.</p></section>`;
+if(settingsSection==='account')content=`<section><h2>Account</h2>${getMe()?`<div class="account-banner">${userAvatar(getMe().name,true)}<div><strong>${esc(getMe().name)}</strong><small>${getMe().rating} Elo</small></div></div>${googleAccountSettings(getMe())}${click('logout',`${ico('logout',17)} Sign out`,'subdued-btn')}`:`<p>Sign in to keep your chess club profile across devices.</p>${go('login','Sign in','primary')}`}<p class="minor-hint">Board appearance and motion preferences are stored in this browser.</p></section>`;
 return `<div class="settings-layout"><nav class="settings-navigation"><div class="settings-search">Preferences</div>${sections.map(([id,label,ic])=>`<button class="${settingsSection===id?'active':''}" data-settings-section="${id}" aria-label="${label}" aria-pressed="${settingsSection===id}">${ico(ic,18)}<span>${label}</span><span class="compact-label">${({board:'Board',gameplay:'Play',interface:'Display',sound:'Sound',account:'Account'})[id]}</span></button>`).join('')}</nav><div class="settings-main" data-render-key="settings:${settingsSection}">${content}</div></div>`;}
 function puzzleView(){
   if(!puzzle||!challengeOrder.length)startChallenges(challengeMode);
@@ -2495,7 +2547,8 @@ else if(page==='settings')content=settingsView();
 else if(page==='puzzles')content=puzzleView();
 else if(page==='learn')content=learnView();
 else if(page==='login'||page==='register')content=authView();
-const isAuth=page==='login'||page==='register';document.body.dataset.page=page;document.body.dataset.background=(page==='settings'&&settingsSection==='board')?appearanceDraft.background:prefs.background;document.documentElement.dataset.motion=prefs.animationStyle;document.documentElement.classList.toggle('no-motion',!prefs.animations||prefs.reduceFlash);document.documentElement.classList.toggle('sidebar-small',localStorage.getItem('rook-sidebar')==='small');
+else if(page==='google-return')content=googleReturnView();
+const isAuth=['login','register','google-return'].includes(page);document.body.dataset.page=page;document.body.dataset.background=(page==='settings'&&settingsSection==='board')?appearanceDraft.background:prefs.background;document.documentElement.dataset.motion=prefs.animationStyle;document.documentElement.classList.toggle('no-motion',!prefs.animations||prefs.reduceFlash);document.documentElement.classList.toggle('sidebar-small',localStorage.getItem('rook-sidebar')==='small');
 applyFlair(page==='settings'&&settingsSection==='board'?{...prefs,...appearanceDraft}:prefs,motionEnabled());
 const effects=boardEffects();
 if(page!==renderedPage)document.querySelector('#laser-fx')?.remove();
@@ -2508,6 +2561,8 @@ if(page!=='settings')requestAnimationFrame(maybeIntro);
 if(page==='spectate')updateWatchClocks();else if(page==='variant-room')updateCustomClocks();else updateClocks();
 renderBoardMarkup();refreshInvitationNotifications();
 if(page==='learn')scheduleLessonMove();else stopLessonTimer();
+if(['login','register'].includes(page)||(page==='settings'&&settingsSection==='account'))queueMicrotask(checkGoogleConfig);
+if(page==='google-return')queueMicrotask(beginGoogleReturn);
 if(page==='game'&&result()&&!gameEndUI.revealing&&!gameEndUI.celebrationPlayed){gameEndUI.celebrationPlayed=true;if(!gameEndUI.dismissed&&motionEnabled()&&resultPerspective().kind==='win')celebrate();}
 }
 
@@ -2534,8 +2589,10 @@ app.addEventListener('change',e=>{const el=e.target;if(el.dataset.localField){co
    queue=[];
    for(const id of pending)sendQueue(id,0,[]);
  }render();return;}if(el.dataset.selectPref){prefs[el.dataset.selectPref]=el.value;savePrefs();render();return;}if(el.id==='color'){prefs.color=el.value;savePrefs();return;}if(el.id==='minutes'||el.id==='increment'){prefs.minutes=Math.max(1,Math.min(60,Number(document.querySelector('#minutes')?.value||prefs.minutes)));prefs.increment=Math.max(0,Math.min(30,Number(document.querySelector('#increment')?.value??prefs.increment)));savePrefs();render();return;}});
-app.addEventListener('submit',e=>{if(e.target.id!=='auth-form')return;e.preventDefault();action(page,{name:authName,password:authPassword});});
+app.addEventListener('submit',e=>{const form=e.target;if(form.id==='google-link-form'||form.id==='google-finish-form'){e.preventDefault();const data=Object.fromEntries(new FormData(form));if(form.id==='google-link-form')void startGoogle('link',data.password);else void finishGoogle({...data,choice:googleFormChoice});return;}if(form.id!=='auth-form')return;e.preventDefault();action(page,{name:authName,password:authPassword});});
 app.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.googleStart){preserveRoomAfterLogin();return startGoogle(d.googleStart);}
+if(d.googleChoice){googleFormChoice=d.googleChoice;googleError='';return render();}
 if(d.sfAction)return handleSfAction(d.sfAction);
 if(d.sfSquare&&page==='analysis'){setSelectionOrigin(b,event);return analysisSquare(d.sfSquare);}
 if(d.sfPromote&&page==='analysis'&&analysisPromote){analysisPosition.move({...analysisPromote,promotion:d.sfPromote});analysisSelected=null;analysisPromote=null;return render();}
@@ -2902,7 +2959,7 @@ setInterval(()=>{if(page==='variant-room')runCustomBots();},100);
 // Polling does not need a persistent server process and works with Vercel functions.
 // Guard overlapping requests and automatically enter games accepted by another player.
 setInterval(async()=>{
-  if(!token||polling||busy||premoveBusy||customBusy||friendRequestBusy||drawBusy||['login','register'].includes(page))return;
+  if(!token||polling||busy||premoveBusy||customBusy||friendRequestBusy||drawBusy||['login','register','google-return'].includes(page))return;
   polling=true;
   try{
     const before=stateWithoutPresence(state);
@@ -2922,7 +2979,7 @@ setInterval(async()=>{
     }
   }finally{polling=false;}
 },1800);
-if(token){
+if(token&&page!=='google-return'){
   if(['waiting','game'].includes(page)&&mode==='online')void loadRoom();
   else void action('state');
 }

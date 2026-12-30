@@ -1602,3 +1602,20 @@ body[data-page=local] .page-header .header-copy{visibility:hidden}
 .local-piece-turning.facing-180 #main-board .piece{rotate:180deg}
 html:not(.no-motion) .local-piece-turning #main-board .piece{transition:rotate .20s ease-in-out}
 @media(prefers-reduced-motion:reduce){.local-piece-turning #main-board .piece{transition:none!important}}
+
+/* Account authentication is independent of the selected chess theme. */
+.google-button{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:48px;padding:12px 18px;border:1px solid #b9bab7;border-radius:7px;background:#f8f9fa;color:#252525;font-weight:650;font-size:15px;box-shadow:none}
+.google-button:hover:not(:disabled){background:#e9eef4;color:#171717}
+.google-button:disabled{opacity:.52;cursor:not-allowed}
+.google-mark{font-size:21px;line-height:1;font-weight:800;color:#4285f4}
+.google-divider{display:flex;align-items:center;gap:12px;color:#aaa;font-size:13px;margin:15px 0}
+.google-divider:before,.google-divider:after{content:"";flex:1;height:1px;background:#555650}
+.google-account{border-top:1px solid #56574f;border-bottom:1px solid #56574f;padding:18px 0;margin:18px 0;max-width:440px}
+.google-account form{display:grid;gap:12px}
+.google-account label{display:grid;gap:7px;font-size:14px}
+.google-account input{width:100%;min-width:0}
+.google-linked{color:#a9d58a;font-weight:650}
+.google-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.google-choices button{padding:12px 8px;min-height:48px;white-space:normal}
+.google-choices button[aria-pressed=true]{border-color:#a4c978;background:#3d5036;color:#d2e9bd}
+.google-error{color:#ffb0a5;font-size:14px}

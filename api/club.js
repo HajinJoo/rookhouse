@@ -1,3 +1,4 @@
+import {passwordMatches} from '../server/google-identity.js';
 import {matchStyle} from '../src/match-style.js';
 import { createClient } from '@supabase/supabase-js';
 import { saveQueue, ownQueues, playQueuedReply } from '../src/online-premoves.js';
@@ -150,7 +151,7 @@ export default async function handler(req, res) {
           me = state.users[username] = { name: username, salt, pass: hash(password, salt), token: id() + id(), rating: 1200, friends: [] };
         } else {
           me = state.users[username];
-          if (!me || hash(password, me.salt) !== me.pass) fail('Invalid credentials');
+          if (!passwordMatches(me,password)) fail('Invalid credentials');
           me.token = id() + id();
         }
         reply.token = me.token;
@@ -271,7 +272,7 @@ export default async function handler(req, res) {
       }
       if(pruneBotWatches(state,presenceNow))dirty=true;
       reply.botWatches=visibleBotWatches(state,me,presenceNow);
-      reply.me = publicUser(me,presenceNow);
+      reply.me = {...publicUser(me,presenceNow),googleLinked:!!me.googleSub,hasPassword:!!me.pass};
       reply.friendRequests = visibleFriendRequests(state,me);
       // Only participants need one another's match visuals.
       const peers=new Set();
