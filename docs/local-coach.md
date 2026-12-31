@@ -1,0 +1,7 @@
+# Local Rookhouse coach
+
+Game Review records the legal move, the engine's preferred continuation from the previous position, and its reply to the played move. The coach checks these lines with chess.js, identifies patterns (including forks, pins, checks and mating threats, material changes, development, central control, passed pawns, open files, castling, and promotions), and builds contextual explanations. An engine line is a searched recommendation, not a proof of unique optimality.
+
+The Coach tab in Learn stores reviewed standard-game mistakes and solved drills in the current browser under the signed-in username (or guest). Player/bot and online reviews save only the player's own moves; same-device matches save both sides. A repeated review of an online match or identical offline move sequence does not double-count it. The queue retains at most 80 positions and the recent-review index retains at most 150 entries. No new server endpoint, AI provider, or API key is needed. The stored drill accepts the saved engine move, not every equally strong alternative; it does not grade alternate moves as blunders.
+
+Game review uses existing Stockfish 19 with the existing Lite fallback. The player can ask three contextual questions per move, retry the original position, request a hint, and step through the recorded continuation. The coach is deliberately not a general-purpose conversational assistant. The coaching heuristics will need continued refinement, especially for deep positional strategy.

@@ -1,3 +1,4 @@
+import {explainMove} from './coach.js';
 import {Chess} from 'chess.js';
 export const SF_FULL='Stockfish 19',SF_LITE='Stockfish 19 Lite';
 const files={full:'stockfish-19-single.js',lite:'stockfish-19-lite-single.js'};
@@ -109,7 +110,8 @@ async function reviewWith(flavor,moves,{signal,onProgress}){
    const m=board.move(moves[i]);
    const after=await engine.search(board,{nodes:30000});
    const reply=after.bestMove?playUci(new Chess(board.fen()),after.bestMove):null;
-   rows.push({san:m.san,...gradeMove(before,after,m,reply),best:best||m.san,fen:board.fen(),score:after.score,bestMove:before.bestMove});
+   const grade=gradeMove(before,after,m,reply);
+   rows.push({san:m.san,...grade,best:best||m.san,fen:board.fen(),score:after.score,bestMove:before.bestMove,coach:explainMove(m,before,after,grade)});
    before=after;onProgress?.(Math.round((i+1)/moves.length*100),name);
   }
   return {rows,initial,engine:name};
