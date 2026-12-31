@@ -25,7 +25,7 @@ export function isoSquareAt(x,y,flip=false,board='wood-wood'){
 export function isoDiamond({x,y}){return `${x},${y-32} ${x+64},${y} ${x},${y+32} ${x-64},${y}`;}
 const pct=(n,d)=>`${(n/d*100).toFixed(4)}%`;
 const pos=(x,y)=>`left:${pct(x,ISO_W)};top:${pct(y,ISO_H)}`;
-export function angledMarkup(position,{board='wood-wood',set='deco',flip=false,selected=null,dest=[],last=null,check=null,queued=null,coords=true,interactive=false,animate=true,id='',annotations=false}={}){
+export function angledMarkup(position,{board='wood-wood',set='deco',flip=false,selected=null,dest=[],last=null,check=null,queued=null,coords=true,interactive=false,animate=true,id='',annotations=false,reviewBadge=null}={}){
   board=safeBoard(board);set=safeSet(set);
   const tiles=[],pieces=[],labels=[];
   for(let i=0;i<64;i++){
@@ -43,5 +43,5 @@ export function angledMarkup(position,{board='wood-wood',set='deco',flip=false,s
       pieces.push(`<button type="button" class="iso-piece-control ${active?'iso-held':''} ${active&&animate?'iso-spinning':''}" style="${style}" data-square="${sq}" aria-label="${label}" ${interactive?'':'disabled'}><span class="iso-shadow"></span><span class="piece iso-sprite ${pc.color}" data-piece="${sq}" draggable="false" aria-hidden="true"></span></button>`);
     }
   }
-  return `<div ${id?'id="'+id+'"':''} class="iso-board" data-iso-board="${board}" style="--iso-atlas:url('/angled/${set}.webp');--iso-ratio:${ISO_W}/${ISO_H};--iso-art-top:${pct(ISO_TOP,ISO_H)};--iso-art-height:${pct(560,ISO_H)};--iso-tile-height:${pct(64,ISO_H)}" role="group" aria-label="Angled chessboard"><img class="iso-art" src="/angled/${board}.webp" alt="" draggable="false">${tiles.join('')}${labels.join('')}${pieces.join('')}${annotations?`<svg id="board-annotations" class="board-annotations iso-annotations" viewBox="0 0 ${ISO_W} ${ISO_H}" preserveAspectRatio="none" aria-hidden="true"></svg>`:''}</div>`;
+  return `<div ${id?'id="'+id+'"':''} class="iso-board" data-iso-board="${board}" style="--iso-atlas:url('/angled/${set}.webp');--iso-ratio:${ISO_W}/${ISO_H};--iso-art-top:${pct(ISO_TOP,ISO_H)};--iso-art-height:${pct(560,ISO_H)};--iso-tile-height:${pct(64,ISO_H)}" role="group" aria-label="Angled chessboard"><img class="iso-art" src="/angled/${board}.webp" alt="" draggable="false">${tiles.join('')}${labels.join('')}${pieces.join('')}${reviewBadge&&/^[a-h][1-8]$/.test(reviewBadge.square)?`<span class="iso-review-marker" style="${pos(isoCenter(reviewBadge.square,flip,board).x+26,isoCenter(reviewBadge.square,flip,board).y-42)}">${reviewBadge.markup}</span>`:''}${annotations?`<svg id="board-annotations" class="board-annotations iso-annotations" viewBox="0 0 ${ISO_W} ${ISO_H}" preserveAspectRatio="none" aria-hidden="true"></svg>`:''}</div>`;
 }
