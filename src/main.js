@@ -2,7 +2,8 @@ import {reviewGrades,gradeInfo,reviewSummary,reviewTrend,reviewMoveAt} from './r
 import {archiveRoute,privatePath,matchReviewPath,readPractice,writePractice,practiceRecords,replayChess,variantReplay,readReviewCache,writeReviewCache} from './match-archive.js';
 import {evaluationBar} from './evaluation-bar.js';
 import {reviewMovePairs,reviewMoveIndex,reviewNotation,reviewPiecePaths} from './review-moves.js';
-import {coachTopics,legalLine,emptyCoach,normalizeCoach,collectCoach,reviewFingerprint,coachPracticeMove,recordCoachAttempt} from './coach.js';
+import {coachTopics,legalLine,coachPracticeMove} from './coach.js';
+import {coachProfiles,coachProfile,coachVoice,coachChoiceKey} from './coach-personalities.js';
 import {localTypes,localTimes,newLocalSetup,localPlayers,localMatchSettings,localPieceAngle} from './local-play.js';
 import {leaderboardEntries} from './leaderboard.js';
 import {historyOrders,normalizeHistoryOrder,gameDate,sortHistory} from './game-history.js';
@@ -561,7 +562,6 @@ async function makeEndReport(run,key,moves,side){
   if(run!==gameEndRun||key!==gameEndUI.key)return;
   const job=reviewJob(moves),result=await job.promise;
   if(run!==gameEndRun||key!==gameEndUI.key)return;
-  rememberCoachReview(result.rows,moves);
   for(const [i,entry] of result.rows.entries()){
    if(side&&(i%2===0?'w':'b')!==side)continue;
    rows.push({number:Math.floor(i/2)+1,color:i%2===0?'white':'black',...entry});
@@ -1181,7 +1181,7 @@ async function analyze(){
  try{
   const out=await job.promise;
   if(run!==reviewRun||serial!==matchSerial||page!=='review')return;
-  analysis=out.rows;reviewIndex=-1;reviewPhase='summary';coachQuestion='why';rememberCoachReview(out.rows,moves);
+  analysis=out.rows;reviewIndex=-1;reviewPhase='summary';coachQuestion='why';
  }catch(error){
   if(run!==reviewRun||serial!==matchSerial||page!=='review')return;
   reviewError='Stockfish could not finish this review. Please try again.';
@@ -1828,24 +1828,32 @@ function gamesPanel(){const me=getMe();const games=state?.games||[];if(!me)retur
 function playersPanel(){const me=getMe();if(!me)return `<div class="signin-panel">${ico('users',25)}<p>Sign in to find other players.</p>${go('login','Sign in','primary full')}</div>`;return `<div class="tab-content padded"><label>Find a player<input id="friend-search" placeholder="Search players…" value="${esc(friendSearch)}"></label>${(state?.players||[]).filter(p=>p.name!==me.name&&p.name.includes(slug(friendSearch))).slice(0,24).map(p=>`<div class="player-result">${userAvatar(p.name)}<div><strong>${esc(p.name)}</strong><small>${p.rating} Elo · ${presenceText(p.name)}</small></div><button data-target="${esc(p.name)}">${ico('arrow',17)}</button></div>`).join('')||'<div class="list-empty">No players found.</div>'}</div>`;}
 function sidebarGamePanel(preview=false){if(page==='variants')return variantLibrary();return `<div class="playpanel play-hub-panel">${playPane==='hub'&&gameTab==='new'?'':matchTabs()}${gameTab==='new'?newGamePanel():gameTab==='games'?gamesPanel():playersPanel()}</div>`;}
 let coachQuestion='why',coachDrill=null;
-const coachStorageKey=()=> 'rook-coach-v1:'+(getMe()?.name||'guest');
-function readCoach(){try{return normalizeCoach(JSON.parse(localStorage.getItem(coachStorageKey())||'null'));}catch{return emptyCoach();}}
-function writeCoach(data){try{localStorage.setItem(coachStorageKey(),JSON.stringify(data));}catch{}}
-function rememberCoachReview(rows,moves){
- if(!result()||activeVariant()!=='standard'||(mode==='online'&&!playerColor()))return;
- const color=playerColor();
- writeCoach(collectCoach(readCoach(),rows,(mode==='online'&&gameId?'online:'+gameId+':'+color:reviewFingerprint(moves,color||'both')),color));
+const coachStorageKey=()=>coachChoiceKey(getMe()?.name);
+const coachChoices=new Map();
+function selectedCoach(){
+ const key=coachStorageKey();let stored=coachChoices.get(key);
+ if(!stored){try{stored=localStorage.getItem(key);}catch{}}
+ return coachProfile(stored);
+}
+function selectCoach(id){
+ if(!coachProfiles.some(p=>p.id===id))return;
+ const key=coachStorageKey();coachChoices.set(key,id);
+ try{localStorage.setItem(key,id);}catch{}
+ if(lessonRun)lessonRun.teacher=getBot(id);
+ render();
+}
+function coachSelectMarkup(){
+ const profile=selectedCoach();
+ return `<label class="coach-select-label"><span>Coach</span><select data-coach-select aria-label="Choose your coach">${coachProfiles.map(p=>`<option value="${p.id}" ${p.id===profile.id?'selected':''}>${esc(getBot(p.id).name)} · ${esc(p.style)}</option>`).join('')}</select></label>`;
 }
 function coachReviewPanel(){
- const row=analysis?.[reviewIndex],q=row?.coach,bot=getBot('iris');
+ const row=analysis?.[reviewIndex],q=row?.coach,bot=getBot(selectedCoach().id);
  const info=q?(coachQuestion==='better'?q.idea:coachQuestion==='reply'?q.opponent:q.why):'Select a move to see the reasoning and suggested continuation.';
  const line=q?(coachQuestion==='reply'?q.replySAN:q.bestSAN):'';
- return `<section class="review-coach" data-render-key="coach-review"><div class="review-coach-body">${botAvatar(bot,'small')}<div class="review-coach-message"><div class="review-coach-meta"><strong>Rookhouse Coach</strong>${row?`<span class="review-coach-grade">${reviewGradeBadge(gradeInfo(row.label))} ${esc(row.san)} · ${esc(row.label)}</span>`:''}${row?.score?`<span class="review-coach-score">${esc(evaluationBar(row.score).text)}</span>`:''}</div><p class="coach-explanation" role="status">${esc(info)}</p></div></div>${q?`<details class="review-coach-options" data-render-key="coach-options"><summary>Coach options</summary><div class="coach-questions" role="group" aria-label="Choose coaching question">${[['why','Why this move?'],['better','Better idea'],['reply','Opponent response']].map(([id,title])=>`<button type="button" data-coach-question="${id}" aria-pressed="${coachQuestion===id}">${title}</button>`).join('')}</div>${line?`<div class="coach-line"><small>${coachQuestion==='reply'?'After the played move':'Suggested line from before the move'}</small><strong>${esc(line)}</strong></div>`:''}${q.bestMove?`<button class="subdued-btn full" data-coach-retry>Retry position ${ico('arrow',16)}</button>`:''}</details>`:''}</section>`;
+ return `<section class="review-coach" data-render-key="coach-review">${coachSelectMarkup()}<div class="review-coach-body">${botAvatar(bot,'small')}<div class="review-coach-message"><div class="review-coach-meta"><strong>${esc(bot.name)}</strong>${row?`<span class="review-coach-grade">${reviewGradeBadge(gradeInfo(row.label))} ${esc(row.san)} · ${esc(row.label)}</span>`:''}${row?.score?`<span class="review-coach-score">${esc(evaluationBar(row.score).text)}</span>`:''}</div><p class="coach-explanation" role="status">${esc(coachVoice(bot.id,info,{context:coachQuestion,grade:row?.label}))}</p></div></div>${q?`<details class="review-coach-options" data-render-key="coach-options"><summary>Coach options</summary><div class="coach-questions" role="group" aria-label="Choose coaching question">${[['why','Why this move?'],['better','Better idea'],['reply','Opponent response']].map(([id,title])=>`<button type="button" data-coach-question="${id}" aria-pressed="${coachQuestion===id}">${title}</button>`).join('')}</div>${line?`<div class="coach-line"><small>${coachQuestion==='reply'?'After the played move':'Suggested line from before the move'}</small><strong>${esc(line)}</strong></div>`:''}${q.bestMove?`<button class="subdued-btn full" data-coach-retry>Retry position ${ico('arrow',16)}</button>`:''}</details>`:''}</section>`;
 }
 function openCoachDrill(item){
  if(!item?.bestMove)return;
- const key=item.fen.split(' ').slice(0,4).join(' ')+'|'+item.bestMove;
- item=readCoach().items.find(q=>q.id===key)||item;
  try{
   const board=new Chess(item.fen);
   const line=legalLine(item.fen,item.bestLine?.length?item.bestLine:[item.bestMove]);
@@ -1880,7 +1888,6 @@ function submitCoachMove(move){
  const d=coachDrill;if(!d||d.solved||d.revealed||d.owner!==coachStorageKey())return;
  d.selected=null;d.promotion=null;
  const correct=coachPracticeMove(d.item,move);
- if(d.item.id)writeCoach(recordCoachAttempt(readCoach(),d.item.id,correct));
  if(correct){d.board.move({from:move.from,to:move.to,promotion:move.promotion});d.solved=true;d.step=1;d.message='You found '+move.san+'! '+d.item.idea;playBoardCue('move');}
  else d.message=move.san+' is legal, but it is not the saved engine recommendation. Try another move or reveal the line.';
  render();
@@ -1898,14 +1905,14 @@ function coachDrillAction(action){
  render();
 }
 function coachLearnView(){
- const data=readCoach();
  if(coachDrill?.owner!==coachStorageKey())coachDrill=null;
  if(coachDrill){
   const d=coachDrill,q=d.item;
-  return `${learningTabs('coach')}<div class="coach-session"><section class="coach-board-column"><button class="quiet coach-back" data-coach-action="back">${ico('back',16)} Back to your training</button><div class="lesson-board-top"><strong>${esc(q.color==='w'?'White':'Black')} played ${esc(q.played)}</strong><span>${esc(d.board.turn()==='w'?'White':'Black')} to move</span></div>${coachPracticeBoard()}${d.promotion?`<div class="sf-promotion">Promote to ${d.promotion.map(m=>`<button data-coach-promote="${m.promotion}" aria-label="${pieceLabels[m.promotion]}">${pieceHTML({color:m.color,type:m.promotion})}</button>`).join('')}</div>`:''}</section><section class="coach-card coach-drill-panel"><div class="coach-title">${botAvatar(getBot('iris'),'small')}<div><strong>Retry a position</strong><small>${esc(coachTopics[q.topic])}</small></div></div><h2>${d.solved?'Good work!':d.revealed?'Engine continuation':'Find a stronger move'}</h2><p class="coach-explanation" role="status">${esc(d.message)}</p><div class="coach-drill-actions">${!d.solved&&!d.revealed?`<button class="subdued-btn" data-coach-action="hint">Hint</button><button class="subdued-btn" data-coach-action="reveal">Reveal move</button>`:`<button class="primary" data-coach-action="next" ${d.step>=d.line.length?'disabled':''}>Show next move ${ico('arrow',16)}</button>`}<button class="quiet" data-coach-action="restart">Try again</button></div>${d.revealed||d.solved?`<div class="coach-line"><small>Suggested move</small><strong>${esc(q.bestSAN||q.best)}</strong></div>`:''}<p class="minor-hint">This drill uses the saved engine line. Other good moves may exist.</p></section></div>`;
+  return `${learningTabs('coach')}<div class="coach-session"><section class="coach-board-column"><button class="quiet coach-back" data-coach-action="back">${ico('back',16)} Back to coaches</button><div class="lesson-board-top"><strong>${esc(q.color==='w'?'White':'Black')} played ${esc(q.played)}</strong><span>${esc(d.board.turn()==='w'?'White':'Black')} to move</span></div>${coachPracticeBoard()}${d.promotion?`<div class="sf-promotion">Promote to ${d.promotion.map(m=>`<button data-coach-promote="${m.promotion}" aria-label="${pieceLabels[m.promotion]}">${pieceHTML({color:m.color,type:m.promotion})}</button>`).join('')}</div>`:''}</section><section class="coach-card coach-drill-panel"><div class="coach-title">${botAvatar(getBot(selectedCoach().id),'small')}<div><strong>${esc(getBot(selectedCoach().id).name)} · Retry position</strong><small>${esc(coachTopics[q.topic])}</small></div></div><h2>${d.solved?'Good work!':d.revealed?'Engine continuation':'Find a stronger move'}</h2><p class="coach-explanation" role="status">${esc(coachVoice(selectedCoach().id,d.message,{context:'retry'}))}</p><div class="coach-drill-actions">${!d.solved&&!d.revealed?`<button class="subdued-btn" data-coach-action="hint">Hint</button><button class="subdued-btn" data-coach-action="reveal">Reveal move</button>`:`<button class="primary" data-coach-action="next" ${d.step>=d.line.length?'disabled':''}>Show next move ${ico('arrow',16)}</button>`}<button class="quiet" data-coach-action="restart">Try again</button></div>${d.revealed||d.solved?`<div class="coach-line"><small>Suggested move</small><strong>${esc(q.bestSAN||q.best)}</strong></div>`:''}<p class="minor-hint">This drill uses the saved engine line. Other good moves may exist.</p></section></div>`;
  }
- const pending=data.items.filter(x=>!x.solved),done=data.items.length-pending.length,topics=Object.entries(data.counts).sort((a,b)=>b[1]-a[1]).slice(0,4),items=[...pending,...data.items.filter(x=>x.solved)];
- return `${learningTabs('coach')}<section class="coach-dashboard"><div class="coach-dashboard-head"><div><h2>Your personal coach</h2><p class="muted">Practice the moments that cost you an advantage in your own games.</p></div>${botAvatar(getBot('iris'),'featured')}</div><div class="coach-stats"><div><small>Recent reviews</small><strong>${data.games.length}</strong></div><div><small>Ready to retry</small><strong>${pending.length}</strong></div><div><small>Solved</small><strong>${done}</strong></div></div><div class="coach-dashboard-grid"><section class="coach-card"><h3>Focus areas</h3>${topics.length?topics.map(([k,v])=>`<div class="coach-focus-row"><span>${esc(coachTopics[k])}</span><strong>${v} missed ${v===1?'move':'moves'}</strong></div>`).join(''):'<p class="muted">Finish a standard game and run Game Review to discover your focus areas.</p>'}<p class="minor-hint">Based on stored engine evaluations, not an estimated skill rating.</p></section><section class="coach-card"><h3>Your practice queue</h3>${items.length?items.slice(0,30).map((q,i)=>`<button class="coach-queue-row" data-coach-index="${i}"><div>${miniBoard(q.fen)}</div><span><strong>${esc(coachTopics[q.topic])}</strong><small>Move ${q.number} · ${esc(q.played)} · ${esc(q.label)}</small></span><span class="coach-queue-state">${q.solved?'Solved':'Retry'} ${ico(q.solved?'check':'arrow',15)}</span></button>`).join(''):`<p class="muted">No positions saved yet.</p>${go('play','Play a match','primary full')}`}</section></div><p class="coach-local">Training history stays in this browser and is separated by Rookhouse account. No AI API is used.</p></section>`;
+ const selected=selectedCoach(),bot=getBot(selected.id);
+ return `${learningTabs('coach')}<section class="coach-dashboard coach-picker"><div class="coach-dashboard-head"><div><h2>Choose your coach</h2><p class="muted">Choose how you want to learn. Your coach joins your lessons and game reviews.</p></div></div><div class="coach-selected-card">${botAvatar(bot,'featured')}<div class="coach-selected-copy"><small>YOUR COACH</small><h3>${esc(bot.name)} <span>${esc(selected.style)}</span></h3><p>“${esc(selected.sample)}”</p></div>${ico('check',22)}</div><div class="coach-choice-grid" role="group" aria-label="Choose your coach">${coachProfiles.map(p=>{const b=getBot(p.id),active=p.id===selected.id;return `<button type="button" class="coach-choice ${active?'chosen':''}" data-coach-pick="${p.id}" data-render-key="coach-choice:${p.id}" aria-pressed="${active}">${botAvatar(b,'small')}<span class="coach-choice-copy"><strong>${esc(b.name)}</strong><span class="coach-style">${esc(p.style)}</span><small>${esc(p.description)}</small></span><span class="coach-choice-check">${active?ico('check',16):''}</span></button>`;}).join('')}</div><div class="coach-picker-actions">${go('history','Review a game','primary')}<button class="subdued-btn" data-learn-section="path">Continue learning ${ico('arrow',16)}</button></div></section>`;
+
 }
 
 function reviewGradeBadge(grade,extra=''){
@@ -1926,11 +1933,11 @@ function reviewTrendMarkup(interactive=false){
  return `<div class="review-trend"><div class="review-trend-head"><span>Position trend</span><small>White advantage ↑</small></div><div class="review-trend-plot"><svg viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"><path d="M3 36H297" stroke="#ffffff26" stroke-width="1" stroke-dasharray="3 3"/><path d="${area}" fill="#9fbb8733"/><path d="${line}" fill="none" stroke="#bfd5a6" stroke-width="1.35" vector-effect="non-scaling-stroke"/>${points.slice(1).map(p=>p.grade?`<circle cx="${x(p)}" cy="${y(p)}" r="2.3" fill="${p.grade.color}"/>`:'').join('')}${interactive&&active?`<path d="M${x(active)} 0V72" stroke="#e9efe1" opacity=".65" stroke-width="1"/><circle cx="${x(active)}" cy="${y(active)}" r="3.5" fill="#e9efe1" stroke="#20251f" stroke-width="1"/>`:''}</svg>${interactive?`<input class="review-scrubber" type="range" min="-1" max="${analysis.length-1}" value="${reviewIndex}" step="1" data-review-scrub aria-label="Select review position" aria-valuetext="${reviewIndex<0?'Starting position':'Move '+(reviewIndex+1)+' of '+analysis.length}">`:''}</div></div>`;
 }
 function reviewOverview(){
- const stats=reviewSummary(analysis),white=reviewPlayerInfo('white'),black=reviewPlayerInfo('black');
+ const stats=reviewSummary(analysis),white=reviewPlayerInfo('white'),black=reviewPlayerInfo('black'),bot=getBot(selectedCoach().id);
  const accuracy=s=>s.accuracy===null?'—':s.accuracy.toFixed(1)+'%';
  const important=analysis.filter(m=>['Mistake','Blunder'].includes(m.label)).length;
  const text=important?`There ${important===1?'was one mistake or blunder':`were ${important} mistakes and blunders`} across both sides. Let’s look at the decisions that changed the game.`:'Both players’ moves are analyzed. Let’s walk through the positions and see what worked.';
- return `<section class="review-overview"><div class="review-coach-body">${botAvatar(getBot('iris'),'small')}<div class="review-coach-message"><div class="review-coach-meta"><strong>Rookhouse Coach</strong></div><p class="coach-explanation">${esc(text)}</p></div></div>${reviewTrendMarkup()}<table class="review-summary-table" aria-label="Both players' move review"><thead><tr><th scope="col">Move quality</th><th scope="col"><div class="review-summary-person">${white.avatar}<strong>${esc(white.name)}</strong><small>White</small></div></th><th scope="col"><div class="review-summary-person">${black.avatar}<strong>${esc(black.name)}</strong><small>Black</small></div></th></tr></thead><tbody><tr class="review-summary-accuracy"><th scope="row">Est. accuracy</th><td>${accuracy(stats.white)}</td><td>${accuracy(stats.black)}</td></tr>${reviewGrades.filter(g=>stats.white.counts[g.id]||stats.black.counts[g.id]).map(g=>`<tr class="review-summary-grade review-grade-${g.id}"><th scope="row">${reviewGradeBadge(g)}<span>${esc(g.name)}</span></th><td>${stats.white.counts[g.id]}</td><td>${stats.black.counts[g.id]}</td></tr>`).join('')}<tr class="review-summary-total"><th scope="row">Moves played</th><td>${stats.white.moves}</td><td>${stats.black.moves}</td></tr></tbody></table><details class="review-estimate-details"><summary>How accuracy is estimated</summary><p>Rookhouse averages 100 × exp(−engine loss / 200) for each side. This is an estimate from the saved engine search, not an Elo rating or a third-party accuracy score. Brilliant candidates are engine-checked sacrifice candidates.</p></details><button type="button" class="primary full review-start" data-do="startReview">Start review ${ico('arrow',17)}</button><button type="button" class="quiet full" data-do="closeReview">Game history</button></section>`;
+ return `<section class="review-overview">${coachSelectMarkup()}<div class="review-coach-body">${botAvatar(bot,'small')}<div class="review-coach-message"><div class="review-coach-meta"><strong>${esc(bot.name)}</strong></div><p class="coach-explanation">${esc(coachVoice(bot.id,text,{context:'summary'}))}</p></div></div>${reviewTrendMarkup()}<table class="review-summary-table" aria-label="Both players' move review"><thead><tr><th scope="col">Move quality</th><th scope="col"><div class="review-summary-person">${white.avatar}<strong>${esc(white.name)}</strong><small>White</small></div></th><th scope="col"><div class="review-summary-person">${black.avatar}<strong>${esc(black.name)}</strong><small>Black</small></div></th></tr></thead><tbody><tr class="review-summary-accuracy"><th scope="row">Est. accuracy</th><td>${accuracy(stats.white)}</td><td>${accuracy(stats.black)}</td></tr>${reviewGrades.filter(g=>stats.white.counts[g.id]||stats.black.counts[g.id]).map(g=>`<tr class="review-summary-grade review-grade-${g.id}"><th scope="row">${reviewGradeBadge(g)}<span>${esc(g.name)}</span></th><td>${stats.white.counts[g.id]}</td><td>${stats.black.counts[g.id]}</td></tr>`).join('')}<tr class="review-summary-total"><th scope="row">Moves played</th><td>${stats.white.moves}</td><td>${stats.black.moves}</td></tr></tbody></table><details class="review-estimate-details"><summary>How accuracy is estimated</summary><p>Rookhouse averages 100 × exp(−engine loss / 200) for each side. This is an estimate from the saved engine search, not an Elo rating or a third-party accuracy score. Brilliant candidates are engine-checked sacrifice candidates.</p></details><button type="button" class="primary full review-start" data-do="startReview">Start review ${ico('arrow',17)}</button><button type="button" class="quiet full" data-do="closeReview">Game history</button></section>`;
 }
 function stopReviewPlayback(){
  clearTimeout(reviewPlayTimer);reviewPlayTimer=null;reviewPlaying=false;
@@ -2331,7 +2338,7 @@ function puzzleView(){
   </section>`;
   return `${challengeMode==='path'?checkpointHeader():learningTabs('puzzles')+challengeSelector()+(challengeMode==='practice'?challengeFilters():'')}<div class="challenge-play-layout"><div class="challenge-board-wrap"><div class="player"><div class="playeridentity">${userAvatar('Tactic')}<div><strong>${side} to move</strong><small>${esc(item.category==='mate'?'Find checkmate':item.category==='fork'?'Find the knight fork':'Win material')}</small></div></div></div><div class="board board-main textured-board" ${boardAttr()}>${squares}</div></div><div class="puzzle-details">${right}${challengeMode==='path'?'':challengeHeader()}</div></div>`;
 }
-let lessonRun=null,lessonSerial=0,lessonTimer=null,lastLessonTeacher=null,lessonFilter='all',learnSection='path',learningCheckpoint=null;
+let lessonRun=null,lessonSerial=0,lessonTimer=null,lessonFilter='all',learnSection='path',learningCheckpoint=null;
 const lessonProgressKey=()=> 'rook-lessons-completed-v1:'+(getMe()?.name||'guest');
 function lessonProgress(){try{return JSON.parse(localStorage.getItem(lessonProgressKey())||'{}')||{};}catch{return {};}}
 function recordLessonCompletion(run){
@@ -2355,9 +2362,7 @@ function newLessonRun(lesson,teacher,variation=0){
 function startLesson(id){
   const lesson=getLesson(id);if(!lesson)return;
   stopLessonTimer();
-  const pool=BOTS.filter(b=>b.id!==lastLessonTeacher);
-  const teacher=pool[Math.floor(Math.random()*pool.length)]||BOTS[0];
-  lastLessonTeacher=teacher.id;
+  const teacher=getBot(selectedCoach().id);
   lessonRun=newLessonRun(lesson,teacher);
   if(page!=='learn')return navigate('learn');
   render();window.scrollTo({top:0,behavior:'instant'});
@@ -2501,11 +2506,7 @@ function lessonBoardView(){
  }).join('');
  return `<div id="lesson-board" class="board board-main textured-board ${chess.isCheck()?'board-check-alert':''}" ${boardAttr()}>${squares}${lessonPredictionMarkup(prediction,flipped)}</div>`;
 }
-function lessonVoice(bot,text){
- if(bot.id==='mythic')return 'Brilliant! '+text;
- if(bot.id==='ziathegoat')return 'HarrisLarpity! '+text;
- return text;
-}
+function lessonVoice(bot,text){return coachVoice(bot.id,text,{context:'lesson'});}
 function lessonCoachView(){
  const r=lessonRun,steps=r.lesson.variations[r.variation].steps,step=lessonStep(),complete=!r.explore&&r.cursor===steps.length;
  const ex=r.explore,played=r.phase==='played',canMove=lessonCanMove();
@@ -2514,7 +2515,7 @@ function lessonCoachView(){
  const intro=r.cursor===0&&r.phase==='ready'&&!ex;
  const bot=r.teacher,moves=lessonBoard().history();
  const variety=r.lesson.variations.length>1?`<div class="lesson-variations"><h3>Explore variations</h3>${r.lesson.variations.map((v,i)=>`<button class="lesson-variation ${i===r.variation?'active':''}" data-lesson-variation="${i}" aria-pressed="${i===r.variation}" ${ex?'disabled':''}><span>${esc(v.name)}</span><small>${v.steps.length} moves</small>${ico('chevron',15)}</button>`).join('')}</div>`:'';
- return `<aside class="lesson-coach-column"><section class="dash-panel lesson-coach"><div class="lesson-coach-identity">${botAvatar(bot,'featured')}<div><h2>${esc(bot.name)}</h2><small>${esc(bot.elo)} Elo · Your coach</small></div></div><div class="lesson-speech ${complete?'lesson-complete':''}" role="status" aria-live="polite" data-render-key="lesson-speech:${r.id}:${r.revision}:${r.cursor}:${r.phase}:${esc(ex?.pending?.san||'')}:${esc(message)}"><span class="lesson-status ${canMove?'lesson-your-turn':''}">${ico(complete?'check':canMove?'game':'learn',16)} ${status}</span>${intro?`<small class="lesson-greeting">“${esc(botLine(bot,'intro'))}”</small>`:''}<p>${esc(lessonVoice(bot,message||'Explore the position.'))}</p></div>
+ return `<aside class="lesson-coach-column"><section class="dash-panel lesson-coach"><div class="lesson-coach-identity">${botAvatar(bot,'featured')}<div><h2>${esc(bot.name)}</h2><small>${esc(coachProfile(bot.id).style)}</small></div></div>${coachSelectMarkup()}<div class="lesson-speech ${complete?'lesson-complete':''}" role="status" aria-live="polite" data-render-key="lesson-speech:${r.id}:${r.revision}:${r.cursor}:${r.phase}:${esc(ex?.pending?.san||'')}:${esc(message)}"><span class="lesson-status ${canMove?'lesson-your-turn':''}">${ico(complete?'check':canMove?'game':'learn',16)} ${status}</span>${intro?`<small class="lesson-greeting">“${esc(botLine(bot,'intro'))}”</small>`:''}<p>${esc(lessonVoice(bot,message||'Explore the position.'))}</p></div>
  ${ex?`<div class="lesson-action-row"><button class="subdued-btn" data-lesson-action="return">${ico('back',16)} Return to lesson</button><button class="subdued-btn" data-lesson-action="hint" ${!canMove?'disabled':''}>${ico('sparkle',16)} Hint</button></div>`:
  `<div class="lesson-progress"><span>Move ${r.cursor} of ${steps.length}</span><span>${Math.round(r.cursor/steps.length*100)}%</span><div><i style="width:${r.cursor/steps.length*100}%"></i></div></div>
  <div class="lesson-action-row"><button class="subdued-btn" data-lesson-action="previous" ${r.cursor===0?'disabled':''}>${ico('back',16)} Previous</button><button class="subdued-btn" data-lesson-action="hint" ${!canMove?'disabled':''}>${ico('sparkle',16)} Hint</button><button class="primary" data-lesson-action="${complete?'library':'next'}" ${canMove?'disabled':''}>${complete?(learnSection==='path'?'Finish lesson':'All lessons'):played?'Next':'Show move'} ${ico('arrow',16)}</button></div>
@@ -2880,7 +2881,7 @@ app.addEventListener('input',e=>{const {id,value}=e.target;
   return;
  }if(id==='name')authName=value;if(id==='password')authPassword=value;if(id==='target')targetDraft=value;if(id==='friend-search'){friendSearch=value;return render();}if(id==='play-friend-search'){targetDraft=value;const needle=slug(value);app.querySelectorAll('[data-pick-friend]').forEach(el=>{el.hidden=!!needle&&!el.dataset.pickFriend.includes(needle);});}if(id==='variant-search'){variantFilter=value;app.querySelectorAll('[data-variant-detail]').forEach(el=>{el.hidden=!variantById(el.dataset.variantDetail).name.toLowerCase().includes(value.toLowerCase());});}});
 app.addEventListener('change',e=>{const m=/^variant-bot-(\d+)$/.exec(e.target.id||'');if(m)variantBotSelections[Number(m[1])]=getBot(e.target.value).id;});
-app.addEventListener('change',e=>{const el=e.target;if(el.dataset.localField){const key=el.dataset.localField;localSetup[key]=key==='rotate'?el.checked:el.value;return render();}if(el.dataset.fxRange){demoEffect('lift');return;}if(el.dataset.hue){appearanceDraft[el.dataset.hue]=el.value;render();demoEffect('lift');return;}if(el.id==='custom-minutes'){customMinutes=Number(el.value);return;}if(el.id==='custom-increment'){customIncrement=Number(el.value);return;}if(el.dataset.customInvite){if(el.checked&&customInvites.size<seatCount(customChoice)-1)customInvites.add(el.dataset.customInvite);else customInvites.delete(el.dataset.customInvite);return render();}if(el.id==='play-friend-type'){friendMode=el.value;targetDraft='';return render();}if(el.id==='tournament-size'){tournamentSize=Number(el.value);tournamentFriends.clear();return render();}if(el.dataset.tournamentFriend){if(el.checked&&tournamentFriends.size<tournamentSize-1)tournamentFriends.add(el.dataset.tournamentFriend);else tournamentFriends.delete(el.dataset.tournamentFriend);return render();}if(el.id==='rated'){prefs.rated=el.checked;savePrefs();return;}if(el.dataset.pref){prefs[el.dataset.pref]=el.checked;savePrefs();
+app.addEventListener('change',e=>{const el=e.target;if(el.hasAttribute('data-coach-select'))return selectCoach(el.value);if(el.dataset.localField){const key=el.dataset.localField;localSetup[key]=key==='rotate'?el.checked:el.value;return render();}if(el.dataset.fxRange){demoEffect('lift');return;}if(el.dataset.hue){appearanceDraft[el.dataset.hue]=el.value;render();demoEffect('lift');return;}if(el.id==='custom-minutes'){customMinutes=Number(el.value);return;}if(el.id==='custom-increment'){customIncrement=Number(el.value);return;}if(el.dataset.customInvite){if(el.checked&&customInvites.size<seatCount(customChoice)-1)customInvites.add(el.dataset.customInvite);else customInvites.delete(el.dataset.customInvite);return render();}if(el.id==='play-friend-type'){friendMode=el.value;targetDraft='';return render();}if(el.id==='tournament-size'){tournamentSize=Number(el.value);tournamentFriends.clear();return render();}if(el.dataset.tournamentFriend){if(el.checked&&tournamentFriends.size<tournamentSize-1)tournamentFriends.add(el.dataset.tournamentFriend);else tournamentFriends.delete(el.dataset.tournamentFriend);return render();}if(el.id==='rated'){prefs.rated=el.checked;savePrefs();return;}if(el.dataset.pref){prefs[el.dataset.pref]=el.checked;savePrefs();
  if(el.dataset.pref==='premoves'&&!el.checked){
    const pending=new Set(Object.keys(state?.premoves||{}));
    if(mode==='online'&&gameId&&(queue.length||premoveBusy))pending.add(gameId);
@@ -2893,7 +2894,7 @@ if(d.googleStart){preserveRoomAfterLogin();return startGoogle(d.googleStart);}
 if(d.googleChoice){googleFormChoice=d.googleChoice;googleError='';return render();}
 if(d.coachQuestion){coachQuestion=d.coachQuestion;return render();}
 if(d.coachRetry!==undefined&&page==='review'&&analysis?.[reviewIndex]?.coach)return openCoachDrill(analysis[reviewIndex].coach);
-if(d.coachIndex!==undefined&&page==='learn'&&learnSection==='coach'){const items=readCoach().items;const sorted=[...items.filter(x=>!x.solved),...items.filter(x=>x.solved)];return openCoachDrill(sorted[Number(d.coachIndex)]);}
+if(d.coachPick&&page==='learn'&&learnSection==='coach')return selectCoach(d.coachPick);
 if(d.coachSquare&&page==='learn'&&learnSection==='coach')return coachSquare(d.coachSquare);
 if(d.coachPromote&&coachDrill?.promotion){const m=coachDrill.promotion.find(m=>m.promotion===d.coachPromote);if(m)return submitCoachMove(m);}
 if(d.coachAction&&page==='learn'&&learnSection==='coach')return coachDrillAction(d.coachAction);
