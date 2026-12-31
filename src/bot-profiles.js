@@ -8,6 +8,7 @@ const profiles = {
   'sonneti-larper':   [1, 0,   120,  95, 'gambit'],
   milo:               [1, 0,   140,  76, 'knights'],
   pip:                [1, 0,   160,  52, 'center'],
+  duckymon:           [1, 0,   220,  50, 'knights'],
   cora:               [1, 1,   400,  47, 'greedy'],
   canvas:             [1, 1,   550,  42, 'flank'],
   benny:              [2, 0,  1300,  38, 'shelter'],

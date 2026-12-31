@@ -2116,9 +2116,9 @@ function dashboard(){
   </div>`;
 }
 function botAvatar(bot,size='medium'){
-  const photo=bot.id==='mythic'?'/bots/mythic.webp':
+  const photo=['mythic','duckymon'].includes(bot.id)?`/bots/${bot.id}.webp`:
     ['mf-bot','ziathegoat','gxldennnn','sonneti-larper'].includes(bot.id)?`/bots/${bot.id}.svg`:null;
-  return `<span class="personality-avatar ${size} ${photo?'photo':''}${bot.id==='mythic'?' mythic-portrait':''}" data-render-key="avatar:${size}:${bot.id}" style="--bot-color:${bot.color}" aria-hidden="true">${photo?`<img src="${photo}" alt="">`:botArtwork(bot.id)}</span>`;
+  return `<span class="personality-avatar ${size} ${photo?'photo':''}${bot.id==='mythic'?' mythic-portrait':bot.id==='duckymon'?' duckymon-portrait':''}" data-render-key="avatar:${size}:${bot.id}" style="--bot-color:${bot.color}" aria-hidden="true">${photo?`<img src="${photo}" alt="">`:botArtwork(bot.id)}</span>`;
 }
 function botPicker(){
   const selected=getBot(selectedBotId);
