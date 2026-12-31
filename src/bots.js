@@ -76,7 +76,7 @@ export const BOTS=[
     "id": "duckymon",
     "name": "Duckymon",
     "elo": 483,
-    "category": "New to Chess",
+    "category": "Personalities",
     "color": "#c59a3d",
     "tag": "Chill pond-side chess, with a soft spot for knights",
     "style": "center",
