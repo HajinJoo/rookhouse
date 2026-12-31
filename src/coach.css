@@ -1,0 +1,51 @@
+.coach-card{background:var(--panel,#252722);border:1px solid var(--border,#41443d);border-radius:12px;padding:16px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.live-panel>.coach-card{margin:12px}
+.coach-title{display:flex;align-items:center;gap:10px}
+.coach-title>div{min-width:0;display:grid;gap:3px}
+.coach-title small,.coach-line small,.coach-local{font-size:12px;color:var(--muted,#acafa8);line-height:1.45}
+.coach-topic{color:#b8d797;font-size:12px;font-weight:650}
+.coach-explanation{margin:0;line-height:1.6;overflow-wrap:anywhere;font-size:14px}
+.coach-questions{display:flex;gap:5px;flex-wrap:wrap}
+.coach-questions button{font-size:12px;flex:1 1 90px;padding:8px 6px;min-height:36px;border:1px solid var(--border,#41443d);border-radius:6px;background:#30332e;color:#d4d9d0}
+.coach-questions button[aria-pressed=true]{background:#405236;color:#d8edc9;border-color:#718e5b}
+.coach-line{display:grid;gap:5px;border-left:2px solid #8cb666;background:rgba(140,182,102,.07);border-radius:0 6px 6px 0;padding:9px 11px;overflow-wrap:anywhere}
+.coach-line strong{font-size:13px;line-height:1.5}
+.coach-dashboard{display:grid;gap:20px;max-width:1050px;margin:0 auto}
+.coach-dashboard-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.coach-dashboard-head h2{margin:0 0 8px}
+.coach-dashboard-head p{margin:0}
+.coach-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.coach-stats>div{display:grid;gap:5px;background:var(--panel,#252722);border:1px solid var(--border,#41443d);border-radius:10px;padding:14px}
+.coach-stats small{font-size:12px;color:var(--muted,#acafa8)}
+.coach-stats strong{font-size:26px;font-variant-numeric:tabular-nums}
+.coach-dashboard-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start;gap:16px}
+.coach-card h3,.coach-card h2{margin:0}
+.coach-focus-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--border,#41443d);font-size:14px}
+.coach-focus-row strong{font-size:12px;color:#b7d695;text-align:right}
+.coach-queue-row{display:flex;align-items:center;text-align:left;gap:10px;min-width:0;width:100%;padding:9px;border-radius:8px}
+.coach-queue-row>div{flex:0 0 64px;width:64px;pointer-events:none;overflow:hidden;border-radius:4px}
+.coach-queue-row .board{width:64px!important;height:64px!important;max-width:64px;min-width:0;aspect-ratio:1}
+.coach-queue-row>span:nth-child(2){display:grid;flex:1;min-width:0;gap:4px;overflow-wrap:anywhere}
+.coach-queue-row small{font-size:11px;color:var(--muted,#acafa8)}
+.coach-queue-state{display:flex;align-items:center;gap:4px;font-size:12px;color:#b7d695}
+.coach-session{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:20px;align-items:start;max-width:1050px;margin:auto}
+.coach-board-column{min-width:0;display:grid;gap:10px}
+.coach-board{position:relative;aspect-ratio:1;width:100%;height:auto;max-width:100%;min-width:0}
+.coach-board .square:disabled{opacity:1;cursor:default}
+.coach-arrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.coach-back{justify-self:start}
+.coach-drill-actions{display:flex;gap:8px;flex-wrap:wrap}
+.coach-drill-actions button{min-height:40px}
+@media(max-width:760px){
+ .coach-dashboard-grid,.coach-session{grid-template-columns:minmax(0,1fr);gap:12px}
+ .coach-dashboard{gap:14px}
+ .coach-stats{gap:6px}
+ .coach-stats>div{padding:10px 8px}
+ .coach-stats strong{font-size:22px}
+ .coach-stats small{font-size:11px}
+ .learning-tabs{display:flex;flex-wrap:wrap;gap:5px}
+ .learning-tabs button{flex:1 1 44%;min-width:0;font-size:13px}
+ .coach-card{padding:12px}
+ .coach-queue-row>div{flex-basis:52px;width:52px}
+ .coach-queue-row .board{width:52px!important;height:52px!important;max-width:52px}
+}
