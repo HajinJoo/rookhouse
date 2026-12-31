@@ -1,13 +1,36 @@
-.review-moves-scroll{max-height:310px;overflow:auto;min-width:0;scrollbar-gutter:stable}
+/* A compact, Rookhouse-styled review: one coach message, paired notation, controls. */
+.review-panel{min-height:0;overflow:hidden}
+.review-panel .match-panel-title{padding:14px 16px}
+.review-result{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted,#a9ada5);font-weight:650}
+.review-coach{padding:16px 14px 10px;display:grid;gap:8px;min-width:0}
+.review-coach-body{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.review-coach-message{flex:1;min-width:0;padding:10px 12px;border-radius:4px 12px 12px 12px;background:#30372c}
+.review-coach-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;font-size:12px;margin-bottom:6px;color:#c9e2ae}
+.review-coach-meta span{color:var(--muted,#a9ada5);font-size:11px}
+.review-coach-message .coach-explanation{font-size:13px;line-height:1.5}
+.review-coach-options,.review-engine-details{min-width:0;font-size:12px}
+.review-coach-options summary,.review-engine-details summary{cursor:pointer;color:var(--muted,#a9ada5);padding:7px 4px;font-weight:600}
+.review-coach-options[open]>*+*{margin-top:8px}
+.review-moves-scroll{min-height:90px;max-height:clamp(180px,38vh,380px);overflow:auto;min-width:0;scrollbar-gutter:stable;border-top:1px solid #ffffff10;border-bottom:1px solid #ffffff10}
 .review-moves-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px;text-align:left}
 .review-moves-table thead{position:sticky;top:0;z-index:2;background:#242622}
-.review-moves-table thead th{color:var(--muted,#a9ada5);font-weight:600;font-size:11px;padding:9px 10px;border-bottom:1px solid var(--border,#41443d)}
-.review-moves-table th:first-child{width:43px;padding-left:14px}
+.review-moves-table thead th{color:var(--muted,#a9ada5);font-weight:600;font-size:10px;padding:6px 8px;border-bottom:1px solid #ffffff0d}
+.review-moves-table th:first-child{width:40px;padding-left:14px}
 .review-moves-table tbody th{font-variant-numeric:tabular-nums;color:var(--muted,#a9ada5);font-size:12px;font-weight:600}
 .review-moves-table tbody tr:nth-child(odd){background:rgba(255,255,255,.025)}
-.review-moves-table td{padding:2px 4px;vertical-align:middle}
-.review-move{width:100%;min-height:36px;display:block;text-align:left;padding:7px 10px;background:transparent;border:1px solid transparent;border-radius:5px;font-size:14px;font-weight:650;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
-.review-move:hover{background:rgba(255,255,255,.07)}
-.review-move.chosen{background:#3b5034;border-color:#718e5b;color:#e0f2cf}
+.review-moves-table td{padding:0 4px;vertical-align:middle}
+.review-move{width:100%;min-height:30px;display:flex;align-items:center;text-align:left;padding:2px 4px;background:transparent;border:0;border-radius:3px;font-size:13px;font-weight:650;line-height:1.2;color:inherit}
+.review-notation{display:inline-flex;align-items:center;gap:3px;min-width:0;max-width:100%;padding:3px 6px;border-radius:4px;overflow-wrap:anywhere}
+.review-move:hover .review-notation{background:#ffffff0c}
+.review-move.chosen .review-notation{background:#42573a;color:#e0f2cf;box-shadow:inset 0 -1px #99bd72}
 .review-move:focus-visible{outline:2px solid #a9cf84;outline-offset:-2px}
-@media(max-width:760px){.review-move{min-height:44px}}
+.review-piece-icon{width:17px;height:17px;flex:0 0 17px;stroke-linejoin:round;stroke-linecap:round;color:inherit}
+.review-piece-icon.solid{fill:currentColor;stroke:currentColor;stroke-width:.45}
+.review-piece-icon.outline{fill:none;stroke:currentColor;stroke-width:1.25}
+.review-footer{padding:8px 12px 10px;display:grid;gap:4px}
+.review-footer .reviewbuttons{padding:0;gap:8px}
+.review-footer .reviewbuttons button{min-height:40px}
+.review-secondary{display:flex;justify-content:space-between;gap:8px}
+.review-secondary button{min-height:36px;font-size:12px}
+.review-engine-details .sf-live-panel{margin-top:5px}
+@media(max-width:760px){.review-move{min-height:44px}.review-coach{padding:12px 10px 8px}.review-moves-scroll{max-height:300px}}
