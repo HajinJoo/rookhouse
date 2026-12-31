@@ -33,6 +33,7 @@ const repertoire={
  sprout:['Italian Game','London System'],
  milo:['Four Knights','Scandinavian Defense'],
  pip:['London System','Italian Game'],
+ duckymon:['Four Knights','Italian Game'],
  cora:['Scandinavian Defense','Italian Game'],
  benny:['London System','Four Knights'],
  canvas:['English Opening','Réti Opening'],

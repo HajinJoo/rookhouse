@@ -1619,3 +1619,5 @@ html:not(.no-motion) .local-piece-turning #main-board .piece{transition:rotate .
 .google-choices button{padding:12px 8px;min-height:48px;white-space:normal}
 .google-choices button[aria-pressed=true]{border-color:#a4c978;background:#3d5036;color:#d2e9bd}
 .google-error{color:#ffb0a5;font-size:14px}
+
+.personality-avatar.duckymon-portrait{background:#fff}

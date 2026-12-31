@@ -73,6 +73,24 @@ export const BOTS=[
     }
   },
   {
+    "id": "duckymon",
+    "name": "Duckymon",
+    "elo": 483,
+    "category": "New to Chess",
+    "color": "#c59a3d",
+    "tag": "Chill pond-side chess, with a soft spot for knights",
+    "style": "center",
+    "delay": 1030,
+    "lines": {
+      "intro": "Hey, quack. Let’s just enjoy the game.",
+      "move": "Just floating along, quack.",
+      "capture": "A little snack for the pond, quack.",
+      "win": "Good game, quack. The pond is peaceful.",
+      "lose": "No worries, quack. That was a fun game.",
+      "draw": "Perfectly chill, quack. A draw works for me."
+    }
+  },
+  {
     "id": "cora",
     "name": "Cora",
     "elo": 600,
@@ -553,6 +571,14 @@ export function botLine(bot,event,move,advantage=0,random=Math.random){
   if(ahead&&bot.id==='gxldennnn')return 'mate, mate, mate...';
   if(ahead&&bot.id==='sonneti-larper')return random()<.5?'Oh my gosh thats alien gambit':'My gabit my legacy';
   if(bot.id==='mf-bot'&&move?.piece==='r')return 'Sacrifice the ROOK';
+  if(bot.id==='duckymon'){
+    const variations={
+      move:[bot.lines.move,'No need to rush, quack.','That square looks comfy, quack.','We’re just vibing, quack.'],
+      capture:[bot.lines.capture,'Oops, that one wandered into my pond, quack.','A little trade, quack. All good.']
+    };
+    const pool=variations[event];
+    if(pool)return pool[Math.min(pool.length-1,Math.floor(random()*pool.length))];
+  }
   const line=bot.lines[event]||bot.lines.move;
   if(bot.id==='ziathegoat')return 'HarrisLarpity '+line;
   if(bot.id==='mythic')return 'Brilliant! '+line;
