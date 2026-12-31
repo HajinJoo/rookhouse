@@ -15,7 +15,7 @@ export function createTournament(state,host,input,makeId,now=Date.now()){
 }
 function startMatch(state,t,pair,makeId,now,swap=false){
  const [a,b]=pair.players,white=swap?b:a,black=swap?a:b,id=makeId();
- state.games[id]={id,tournamentId:t.id,createdAt:now,white,black,moves:[],whiteMs:t.minutes*60000,blackMs:t.minutes*60000,increment:t.increment,rated:false,variant:'standard',updated:now,result:null};
+ state.games[id]={id,tournamentId:t.id,createdAt:now,white,black,moves:[],moveTimes:[],whiteMs:t.minutes*60000,blackMs:t.minutes*60000,increment:t.increment,rated:false,variant:'standard',updated:now,result:null};
  pair.games.push(id);pair.game=id;
 }
 function addRound(state,t,players,makeId,now){

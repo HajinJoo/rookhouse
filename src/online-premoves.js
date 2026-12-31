@@ -1,3 +1,4 @@
+import {chargeClockMove} from './move-times.js';
 import {previewQueue,isLegalReply,PREMOVE_MS} from './premoves.js';
 import {clearDrawOfferOnMove} from './draw-offers.js';
 import {normalizeVariant,modeOutcome} from './variants.js';
@@ -39,7 +40,7 @@ export function playQueuedReply(state,game,position,finish){
     return;
   }
   const played=position.move(step);
-  game[time]=game[time]-PREMOVE_MS+game.increment*1000;
+  chargeClockMove(game,side,PREMOVE_MS);
   game.moves.push(played.san);
   clearDrawOfferOnMove(game,entry.owner);
   const result=modeOutcome(normalizeVariant(game.variant),position);
