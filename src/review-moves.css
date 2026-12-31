@@ -34,3 +34,54 @@
 .review-secondary button{min-height:36px;font-size:12px}
 .review-engine-details .sf-live-panel{margin-top:5px}
 @media(max-width:760px){.review-move{min-height:44px}.review-coach{padding:12px 10px 8px}.review-moves-scroll{max-height:300px}}
+
+/* Two-stage match review. Grades are actual engine classifications. */
+.review-grade-brilliant{--review-grade:#50b8c0}
+.review-grade-best{--review-grade:#a6ce80}
+.review-grade-good{--review-grade:#b4b9ad}
+.review-grade-inaccuracy{--review-grade:#d6b65c}
+.review-grade-mistake{--review-grade:#e79b57}
+.review-grade-blunder{--review-grade:#eb7974}
+.review-grade-mark{display:inline-grid;place-items:center;flex:0 0 auto;width:15px;height:15px;border-radius:5px;background:color-mix(in srgb,var(--review-grade,#b4b9ad) 17%,#272b25);color:var(--review-grade,#b4b9ad);border:1px solid color-mix(in srgb,var(--review-grade,#b4b9ad) 55%,transparent);font-size:11px;font-weight:800;line-height:1;pointer-events:none}
+.review-board-badge{position:absolute;right:3px;top:3px;width:clamp(17px,3.3vw,32px);height:clamp(17px,3.3vw,32px);border-radius:7px;font-size:clamp(12px,2vw,21px);z-index:8;background:var(--review-grade);color:#20251f;border:1px solid #252b23;box-shadow:0 2px 4px #0005}
+.review-move[class*="review-grade-"] .review-notation{color:var(--review-grade)}
+.review-move.chosen .review-notation{color:var(--review-grade,#e0f2cf);box-shadow:inset 0 -1px var(--review-grade,#99bd72)}
+.review-coach-grade{display:inline-flex;align-items:center;gap:4px}
+.review-coach-score{font-variant-numeric:tabular-nums;color:#e4ebdf!important;margin-left:auto;font-weight:700}
+.review-overview{padding:14px;display:grid;gap:14px;min-width:0}
+.review-overview .review-coach-body{margin-bottom:1px}
+.review-trend{display:grid;gap:5px;min-width:0}
+.review-trend-head{display:flex;align-items:baseline;justify-content:space-between;gap:4px;color:var(--muted,#a9ada5);font-size:11px;font-weight:600}
+.review-trend-head small{font-size:10px;font-weight:400}
+.review-trend-plot{position:relative;overflow:hidden;background:#1e241f;border-radius:6px;border:1px solid #ffffff10;height:66px}
+.review-trend-plot svg{display:block;width:100%;height:100%}
+.review-scrubber{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.review-trend-plot:focus-within{outline:2px solid #a6ce80;outline-offset:2px}
+.review-summary-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+.review-summary-table th,.review-summary-table td{padding:8px 3px;vertical-align:middle;text-align:center;overflow-wrap:anywhere}
+.review-summary-table th:first-child{text-align:left;width:44%;color:var(--muted,#a9ada5);font-weight:650}
+.review-summary-table thead th{vertical-align:bottom}
+.review-summary-person{display:flex;align-items:center;flex-direction:column;gap:5px;min-width:0}
+.review-summary-person strong{max-width:100%;font-size:12px;line-height:1.3}
+.review-summary-person small{font-size:10px;color:var(--muted,#a9ada5);font-weight:400}
+.review-summary-table .review-summary-accuracy td{font-size:19px;font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:#e2efda}
+.review-summary-accuracy{border-top:1px solid #ffffff12;border-bottom:1px solid #ffffff12}
+.review-summary-grade th{line-height:1.25}
+.review-summary-grade th .review-grade-mark{margin-right:5px;vertical-align:middle}
+.review-summary-grade td{color:var(--review-grade);font-weight:700;font-variant-numeric:tabular-nums}
+.review-summary-total{border-top:1px solid #ffffff12}
+.review-summary-total td{font-variant-numeric:tabular-nums;font-weight:650;color:var(--muted,#a9ada5)}
+.review-estimate-details{font-size:11px;color:var(--muted,#a9ada5)}
+.review-estimate-details summary{cursor:pointer;font-weight:600;padding:4px 0}
+.review-estimate-details p{margin:4px 0 0;line-height:1.5}
+.review-start{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px}
+.review-guide-action{padding:0 14px 10px}
+.review-guide-action button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px}
+.review-playback{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.review-playback button{height:39px;display:grid;place-items:center;font-size:15px;min-width:0;padding:0}
+.review-position-counter{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--muted,#a9ada5);font-size:11px;padding:3px 0}
+.review-guided-panel .review-moves-scroll{max-height:clamp(160px,40vh,420px)}
+.game-review-grid{grid-template-columns:minmax(280px,780px) minmax(305px,380px)}
+@media(max-width:760px){.game-review-grid{grid-template-columns:minmax(0,1fr)}.review-overview{padding:12px}.review-summary-table th:first-child{width:42%}.review-guided-panel .review-moves-scroll{max-height:300px}.review-playback button{height:44px}.review-board-badge{width:18px;height:18px;font-size:12px;top:1px;right:1px}}
+
+.iso-review-marker{position:absolute;z-index:95;pointer-events:none}.iso-review-marker .review-board-badge{position:relative;top:auto;right:auto;transform:translate(-50%,-50%)}
