@@ -22,3 +22,12 @@ test('review navigation includes the starting position and stops at the last mov
  assert.equal(reviewMoveIndex(5,5),4);
  assert.equal(reviewMoveIndex(0,0),-1);
 });
+
+test('figurine notation preserves pawn moves, capture, castling and promotion',async()=>{
+ const {reviewNotation,reviewPiecePaths}=await import('../src/review-moves.js');
+ for(const san of ['e4','exd5','e8=Q+','O-O','O-O-O'])assert.deepEqual(reviewNotation(san),{piece:null,text:san});
+ for(const [san,piece,text] of [['Nf6','N','f6'],['Nbd2','N','bd2'],['R1xe7+','R','1xe7+'],['Bxc4','B','xc4'],['Qh7#','Q','h7#'],['Kf2','K','f2']]){
+  assert.deepEqual(reviewNotation(san),{piece,text});
+  assert.ok(reviewPiecePaths[piece]);
+ }
+});
