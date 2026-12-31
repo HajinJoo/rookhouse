@@ -1,3 +1,4 @@
+import {recordMoveTime} from './move-times.js';
 import {customModes,newCustomGame,customMove,clone} from './custom-variants.js';
 const need=(ok,msg)=>{if(!ok)throw Error(msg);};
 export const seatCount=mode=>['fourplayer','bughouse'].includes(mode)?4:2;
@@ -8,7 +9,7 @@ export function newVariantRoom(variant,players,minutes=10,increment=0,id='local'
  need(players.length===seatCount(variant),'Wrong player count.');
  need(Number.isInteger(minutes)&&minutes>=1&&minutes<=60&&Number.isInteger(increment)&&increment>=0&&increment<=30,'Invalid time control.');
  const position=newCustomGame(variant);
- return {id,variant,players,accepted:[players[0]],host:players[0],status:'lobby',position,initialPosition:clone(position),clocks:players.map(()=>minutes*60000),increment,minutes,updated:[],createdAt:now};
+ return {id,variant,players,accepted:[players[0]],host:players[0],status:'lobby',position,initialPosition:clone(position),moveTimes:[],clocks:players.map(()=>minutes*60000),increment,minutes,updated:[],createdAt:now};
 }
 export function startVariantRoom(room,now=Date.now()){
  need(room.status==='lobby'&&room.accepted.length===room.players.length,'Everyone must accept first.');
@@ -31,8 +32,9 @@ export function roomMove(room,index,input,seat,now=Date.now()){
  need(room.status==='running','Game is not running.');
  if(tickVariantRoom(room,now))return;
  const board=room.position.boards[index];need(board&&boardSeat(room,index,board.turn)===seat,'Not your turn.');
- const left=remaining(room,seat,now);
+ const left=remaining(room,seat,now),elapsed=room.clocks[seat]-left,ply=room.position.log.length;
  customMove(room.position,index,input);
+ if(!room.botMode)recordMoveTime(room,ply,elapsed);
  room.clocks[seat]=left+room.increment*1000;room.updated[index]=now;
  if(room.position.result)finishRoom(room,room.position.result,now);
 }

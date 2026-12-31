@@ -1,3 +1,4 @@
+import {clockElapsed,chargeClockMove} from '../src/move-times.js';
 import {passwordMatches} from '../server/google-identity.js';
 import {matchStyle} from '../src/match-style.js';
 import { createClient } from '@supabase/supabase-js';
@@ -83,8 +84,8 @@ function laserAction(state,game,side,action,target,position){
   const enemy=game.laser[color==='w'?'b':'w'];
   if(enemy.first===target){enemy.first=null;enemy.active=false;}
   const now=Date.now();
-  if(game[side+'Ms']-(now-game.updated)<=0){finish(state,game,side==='white'?'black':'white');return;}
-  game[side+'Ms']=Math.max(0,game[side+'Ms']-(now-game.updated))+game.increment*1000;
+  const elapsed=clockElapsed(game.updated,now);
+  if(!chargeClockMove(game,side,elapsed)){finish(state,game,side==='white'?'black':'white');return;}
   game.updated=now;game.fen=next.fen();
   game.moves.push('⚡'+own.first+'x'+target);
   clearDrawOfferOnMove(game,game[side]);
@@ -212,7 +213,7 @@ export default async function handler(req, res) {
             state.games[gameId] = {
               id: gameId, challengeId: challenge, createdAt: Date.now(),
               white, black: white === invite.from ? me.name : invite.from,
-              moves: [], whiteMs: invite.minutes * 60000, blackMs: invite.minutes * 60000,
+              moves: [], moveTimes: [], whiteMs: invite.minutes * 60000, blackMs: invite.minutes * 60000,
               increment: invite.increment, rated: normalizeVariant(invite.variant)==='standard'&&invite.rated, variant:normalizeVariant(invite.variant), ...(invite.variant==='laser'?{laser:laserInitial(),fen:new Chess().fen(),effect:null,effects:[]}:{}), updated: Date.now()+1700, result: null
             };
             reply.game = gameId;
@@ -240,14 +241,17 @@ export default async function handler(req, res) {
               if ((match.moves.length % 2 ? 'black' : 'white') !== side) fail('Not your turn');
               const position = chessFor(match);
               const played = position.move(move);
-              match[side + 'Ms'] = Math.max(0, match[side + 'Ms'] - Math.max(0,Date.now() - match.updated)) + match.increment * 1000;
-              match.moves.push(played.san);
-              clearDrawOfferOnMove(match,me.name);
-              if(match.variant==='laser'){trackLaserPawn(match,played);match.fen=position.fen();}
-              match.updated = Date.now();
-              const outcome=modeOutcome(normalizeVariant(match.variant),position);
-              if(outcome)finish(state,match,outcome);
-              else playQueuedReply(state,match,position,finish);
+              const now=Date.now(),elapsed=clockElapsed(match.updated,now);
+              if(!chargeClockMove(match,side,elapsed))finish(state,match,side==='white'?'black':'white');
+              else {
+                match.moves.push(played.san);
+                clearDrawOfferOnMove(match,me.name);
+                if(match.variant==='laser'){trackLaserPawn(match,played);match.fen=position.fen();}
+                match.updated = now;
+                const outcome=modeOutcome(normalizeVariant(match.variant),position);
+                if(outcome)finish(state,match,outcome);
+                else playQueuedReply(state,match,position,finish);
+              }
             }
           }
         } else if (action === 'state') {
