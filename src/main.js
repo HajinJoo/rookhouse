@@ -1,3 +1,4 @@
+import {evaluationBar} from './evaluation-bar.js';
 import {coachTopics,legalLine,emptyCoach,normalizeCoach,collectCoach,reviewFingerprint,coachPracticeMove,recordCoachAttempt} from './coach.js';
 import {localTypes,localTimes,newLocalSetup,localPlayers,localMatchSettings,localPieceAngle} from './local-play.js';
 import {leaderboardEntries} from './leaderboard.js';
@@ -5,7 +6,7 @@ import {historyOrders,normalizeHistoryOrder,gameDate,sortHistory} from './game-h
 import {previewQueue,MAX_PREMOVES,PREMOVE_MS,knightElbow,isLegalReply} from './premoves.js';
 import { Chess } from 'chess.js';
 import { ranked, evaluate } from './engine.js';
-import {StockfishSession,stockfishReview,scoreText,centipawns,sanLine,SF_FULL,SF_LITE} from './stockfish.js';
+import {StockfishSession,stockfishReview,sanLine,SF_FULL,SF_LITE} from './stockfish.js';
 import { challenges as puzzles, challengeCategories, challengeDifficulties } from './challenges.js';
 import { BOTS, BOT_CATEGORIES, getBot, botLine, createBotSession } from './bots.js';
 import { botArtwork } from './bot-art.js';
@@ -32,6 +33,7 @@ import './club.css';
 import './predictions.css';
 import './flair.css';
 import './coach.css';
+import './evaluation-bar.css';
 import {flairSettings,applyFlair,dockMotion,entrance,entranceActive} from './flair.js';
 import {matchStyle} from './match-style.js';
 import {captureArt} from './board-feedback.js';
@@ -1038,11 +1040,15 @@ async function clickSquare(s){
 }
 async function playChosenMove(m){const {from,to,promotion}=m;promotionMoves=null;if(mode==='online'){busy=true;await action('move',{game:gameId,move:{from,to,promotion}});busy=false;selected=null;render();}else localMove({from,to,promotion});}
 let reviewRun=0,reviewError='',reviewPending=false;
-function graph(){
- if(!analysis?.length)return '';
- const vals=[centipawns(sfReviewJob?.result?.initial||{type:'cp',value:0}),...analysis.map(m=>centipawns(m.score))];
- const points=vals.map((val,i)=>`${i*380/Math.max(1,vals.length-1)},${59-Math.max(-600,Math.min(600,val))/600*49}`).join(' ');
- return `<svg viewBox="0 0 380 118" aria-label="Stockfish evaluation over time"><path d="M0 59H380" stroke="var(--border)" stroke-dasharray="3 4"/><polyline points="${points}" fill="none" stroke="#99d874" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function reviewScore(){
+ if(!analysis)return null;
+ return reviewIndex<0?sfReviewJob?.result?.initial:analysis[reviewIndex]?.score;
+}
+let analysisLastScore=null;
+function evaluationMarkup(score,flipped,previous=null){
+ const display=evaluationBar(score||previous,flipped),pending=!score;
+ const text=pending?'…':display.text;
+ return `<div class="position-evaluation ${flipped?'black-bottom':'white-bottom'} ${pending?'eval-pending':''}" data-render-key="position-evaluation" role="img" aria-label="${esc(pending?'Analyzing position':display.description)}" title="${esc(pending?'Analyzing position':display.description)}"><div class="eval-bottom" style="height:${display.bottom.toFixed(2)}%" data-render-key="eval-fill"></div><span class="eval-center" aria-hidden="true"></span><span class="eval-value ${display.labelBottom?'eval-label-bottom':'eval-label-top'} ${display.whiteFavored?'eval-on-white':'eval-on-black'} ${text.length>5?'eval-compact':''}" data-render-key="eval-value">${text}</span></div>`;
 }
 async function analyze(){
  if(mode==='online'&&!result()){notice='Game review opens after the online match finishes.';return render();}
@@ -1066,11 +1072,11 @@ function stopLiteAnalysis(){
  liveAnalysis?.controller.abort();if(liveAnalysis?.timer)clearTimeout(liveAnalysis.timer);liveAnalysis=null;
 }
 function currentAnalysisPosition(){
- return page==='analysis'?analysisPosition:page==='review'&&analysis?getBoardState():null;
+ return page==='analysis'?analysisPosition:null;
 }
 function scheduleLiteAnalysis(){
  const position=currentAnalysisPosition();
- if(!position){stopLiteAnalysis();return;}
+ if(!position){stopLiteAnalysis();analysisLastScore=null;return;}
  const fen=position.fen(),key=page+':'+fen+':'+position.history().join(' ');
  if(liveAnalysis?.key===key)return;
  stopLiteAnalysis();
@@ -1082,6 +1088,7 @@ function scheduleLiteAnalysis(){
    worker=new StockfishSession('lite',{signal:next.controller.signal});
    await worker.ready();
    next.result=await worker.search(position,{movetime:450});
+   if(liveAnalysis===next&&!next.controller.signal.aborted)analysisLastScore=next.result.score;
   }catch(e){if(!next.controller.signal.aborted)next.error=true;}
   finally{
    worker?.close();
@@ -1090,10 +1097,11 @@ function scheduleLiteAnalysis(){
  },120);
 }
 function liteAnalysisPanel(position){
- const state=liveAnalysis?.fen===position.fen()?liveAnalysis:null,score=state?.result?.score;
- const pv=score?sanLine(position.fen(),score.pv).join(' '):'';
- return `<section class="sf-live-panel" aria-live="polite"><div class="sf-title"><strong>${SF_LITE}</strong>${score?`<span class="sf-depth">Depth ${score.depth}</span>`:''}</div>
- ${state?.error?'<p>Engine unavailable. <button type="button" class="quiet" data-sf-action="retry">Retry</button></p>':score?`<div class="sf-score"><strong>${scoreText(score)}</strong><small>White's perspective</small></div><div class="sf-line">${esc(pv||'Game over')}</div>`:'<p class="muted">Analyzing position…</p>'}
+ const reviewing=page==='review'&&analysis, state=liveAnalysis?.fen===position.fen()?liveAnalysis:null,score=reviewing?reviewScore():state?.result?.score;
+ const pv=score?sanLine(position.fen(),score.pv||[]).join(' '):'';
+ const engine=reviewing?(sfReviewJob?.result?.engine||SF_FULL):SF_LITE;
+ return `<section class="sf-live-panel" aria-live="polite"><div class="sf-title"><strong>${esc(engine)}</strong>${score?`<span class="sf-depth">Depth ${score.depth}</span>`:''}</div>
+ ${!reviewing&&state?.error?'<p>Engine unavailable. <button type="button" class="quiet" data-sf-action="retry">Retry</button></p>':score?`<div class="sf-score"><strong>${evaluationBar(score).text}</strong><small>${score.terminal==='mate'?'Checkmate · ':''}White's perspective</small></div><div class="sf-line">${esc(pv||'Game over')}</div>`:'<p class="muted">Analyzing position…</p>'}
  <small class="sf-license"><a href="/stockfish/SOURCE.txt" target="_blank" rel="noopener">Engine source and license</a> · <a href="/stockfish/COPYING.txt" target="_blank" rel="noopener">GPLv3</a></small></section>`;
 }
 function analysisLayout(){
@@ -1102,7 +1110,7 @@ function analysisLayout(){
   const j=analysisFlip?63-i:i,file=j%8,rank=8-Math.floor(j/8),sq='abcdefgh'[file]+rank,p=board.get(sq),dark=(file+Math.floor(j/8))%2===1;
   return `<button type="button" class="square ${dark?'dark':'light'} ${analysisSelected===sq?'selected':''} ${dest.includes(sq)&&p?'capture-dest':''}" data-sf-square="${sq}" data-square="${sq}" aria-label="${sq}${p?' '+p.color+p.type:''}">${prefs.showCoords&&i%8===0?`<span class="rank ${dark?'on-dark':'on-light'}">${rank}</span>`:''}${prefs.showCoords&&i>=56?`<span class="file ${dark?'on-dark':'on-light'}">${sq[0]}</span>`:''}${p?pieceHTML(p,{square:sq}):''}${dest.includes(sq)?'<span class="dot"></span>':''}</button>`;
  }).join('');
- return `<div class="play-grid sf-analysis-grid"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('chart',16)} ANALYSIS BOARD</div>${pill(board.turn()==='w'?'White to move':'Black to move')}</div><div class="board board-main textured-board sf-analysis-board" ${boardAttr()}>${squares}</div>
+ return `<div class="play-grid sf-analysis-grid"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('chart',16)} ANALYSIS BOARD</div>${pill(board.turn()==='w'?'White to move':'Black to move')}</div><div class="evaluation-board">${evaluationMarkup(liveAnalysis?.fen===board.fen()?liveAnalysis.result?.score:null,analysisFlip,analysisLastScore)}<div class="board board-main textured-board sf-analysis-board" ${boardAttr()}>${squares}</div></div>
  ${analysisPromote?`<div class="sf-promotion">Promote to ${['q','r','b','n'].map(type=>`<button data-sf-promote="${type}" aria-label="${pieceLabels[type]}">${pieceHTML({color:board.turn(),type})}</button>`).join('')}</div>`:''}</div>
  <section class="playpanel sf-analysis-controls"><div class="panel-name">Position analysis</div><div class="panel-inset">${liteAnalysisPanel(board)}<div class="sf-actions"><button data-sf-action="undo" ${!board.history().length?'disabled':''}>Undo</button><button data-sf-action="flip">Flip board</button><button data-sf-action="reset">Reset</button></div><label class="sf-fen-label">Load a position (FEN)<input id="sf-fen" placeholder="Paste FEN" autocomplete="off"></label><button class="subdued-btn full" data-sf-action="load">Load position</button><h3>Moves</h3><div class="sf-history">${esc(board.history().join(' ')||'No moves yet')}</div></div></section></div>`;
 }
@@ -1784,7 +1792,7 @@ function gamePanel(){const r=result(),g=current(),isReview=page==='review',histo
 if(mode==='online'&&g&&!playerColor()&&!isReview)return `<section class="playpanel watch-panel"><div class="panel-name">${ico('eye',20)} Spectating</div><div class="panel-inset"><div class="watch-live-label">${r?'Finished':'<i class="watch-live-dot"></i> Live'}</div><h2>${esc(g.white)} vs. ${esc(g.black)}</h2><p class="muted">${esc(variantName(activeVariant()))} · Online match</p><div class="watch-status">${r?(r==='draw'?'Draw':esc(g[r])+' won'):'Live now'}</div>${variantStatus()}<p class="minor-hint">Read-only view. You cannot move pieces or resign this match.</p>${click('flip',ico('flip',17)+' Flip board','subdued-btn full')}${click('copyGame',ico('friend',17)+' Copy game link','subdued-btn full')}<h3>Moves <small>${g.moves.length}</small></h3><div class="move-scroller" data-scroll-region="spectator-moves">${g.moves.map((m,i)=>`<div class="move-pair"><span>${i+1}.</span><strong>${esc(m)}</strong></div>`).join('')||'<p class="muted">Waiting for the first move.</p>'}</div>${go('friends','Back to friends','primary full')}</div></section>`;
 if(isReview&&!analysis)return `<section class="playpanel live-panel"><div class="match-panel-title">Game review</div><div class="panel-inset">${reviewPending?`<div id="sf-review-progress-text" role="status">${esc(sfReviewJob?.engine||SF_FULL)} · ${sfReviewJob?.progress?'Reviewing '+sfReviewJob.progress+'%':'Loading engine…'}</div><div class="end-progress-track"><div id="sf-review-progress-bar" style="width:${sfReviewJob?.progress||0}%"></div></div>`:`<p>${esc(reviewError||'Open a completed game to review its moves.')}</p><button class="subdued-btn full" data-do="review">Retry review</button>`}<button class="quiet full" data-do="closeReview">Back to board</button></div></section>`;
 if(!isReview)return `<section class="playpanel live-panel game-live-simplified"><div class="match-panel-title">${ico('game',19)} ${mode==='online'?'Online match':mode==='bot'?'Bot match':'Local match'} ${mode==='online'&&g?.rated?pill('Rated','rated-pill'):''}</div><div class="live-playing-illustration">${ico(r?'trophy':c.isCheck()?'bolt':'game',32)}<h3>${r?'Game finished':c.isCheck()?'King in check':`${c.turn()==='w'?'White':'Black'} to move`}</h3><p>${r?(laserGame()?'Open the game result.':'Open the game result to see the quick review.'):mode==='bot'?'Playing against a bot.':mode==='online'?'Play your move when it’s your turn.':'Pass the device after each move.'}</p></div>${variantStatus()}${laserControls()}${mode==='bot'?watchShareControl():''}<div class="game-actions">${g?.tournamentId?`<button class="primary full" data-tournament-open="${esc(g.tournamentId)}">${ico('trophy',18)} Tournament bracket</button>`:''}${mode==='online'&&gameId?click('copyGame',`${ico('friend',17)} Copy game link`,'full'):''}${r?click('openGameEnd',`${ico('trophy',17)} Show result`,'full'):''}${click('flip',`${ico('flip',17)} Flip board`)}${!r&&queue.length?click('cancelPremove',`Cancel premoves (${queue.length}/5)`,'full cancel-queue'):''}${!r?drawControls()+click('resign','Resign'):activeVariant()!=='standard'?'':click('review',`${ico('chart',17)} Full review`)}</div><div class="panel-footnote">${mode==='online'?'Online moves are validated by the server.':'Practice games do not affect online Elo.'}<br>Right-drag to predict · Right-click to mark a square</div></section>`;
-return `<section class="playpanel live-panel"><div class="match-panel-title">${ico('game',19)} ${isReview?'Game review':mode==='online'?'Online match':mode==='bot'?'Bot match':'Local match'} ${mode==='online'&&g?.rated?pill('Rated','rated-pill'):''}</div>${r?`<div class="result-block"><strong>${r==='draw'?'½ – ½':r==='white'?'1 – 0':'0 – 1'}</strong><small>${r==='draw'?'Draw':`${r==='white'?'White':'Black'} wins`}</small></div>`:''}${isReview&&analysis?`<div class="reviewgraph"><div class="panel-caption">EVALUATION TREND</div>${graph()}<p>${esc(sfReviewJob?.result?.engine||SF_FULL)} · White's perspective</p></div>${coachReviewPanel()}${liteAnalysisPanel(getBoardState())}`:''}<div class="moves-title">${ico('history',16)} Moves ${history.length?`<span>${history.length} played</span>`:''}</div><div class="move-scroller">${isReview&&analysis?analysis.map((m,i)=>`<button class="reviewrow ${reviewIndex===i?'chosen':''}" data-review="${i}"><span>${Math.floor(i/2)+1}${i%2?'…':'.'} ${esc(m.san)}</span><span class="grade ${m.label.toLowerCase().split(' ')[0]}">${esc(m.label)}</span><small>Best: ${esc(m.best)} · loss ${m.loss} cp</small></button>`).join(''):history.length?Array.from({length:Math.ceil(history.length/2)},(_,i)=>`<div class="move-pair"><span>${i+1}.</span><strong>${esc(history[i*2])}</strong><strong>${esc(history[i*2+1]||'')}</strong></div>`).join(''):'<div class="list-empty">The move list will appear here once you start playing.</div>'}</div>${isReview&&analysis?`<div class="reviewbuttons">${click('reviewBack',`${ico('back',15)} Previous`)}${click('reviewNext',`Next ${ico('arrow',15)}`)}</div><button class="subdued-btn full" data-sf-action="from-review">Explore position</button>${click('closeReview','Back to board','full')}`:`<div class="game-actions">${click('review',`${ico('chart',17)} Game review`,'full')}${click('flip',`${ico('flip',17)} Flip board`)}${!r?click('resign','Resign'):''}</div>`}<div class="panel-footnote">${mode==='online'?'Online moves are validated by the server.':'Practice games do not affect online Elo.'}<br>Right-drag to predict · Right-click to mark a square</div></section>`;}
+return `<section class="playpanel live-panel"><div class="match-panel-title">${ico('game',19)} ${isReview?'Game review':mode==='online'?'Online match':mode==='bot'?'Bot match':'Local match'} ${mode==='online'&&g?.rated?pill('Rated','rated-pill'):''}</div>${r?`<div class="result-block"><strong>${r==='draw'?'½ – ½':r==='white'?'1 – 0':'0 – 1'}</strong><small>${r==='draw'?'Draw':`${r==='white'?'White':'Black'} wins`}</small></div>`:''}${isReview&&analysis?`${coachReviewPanel()}${liteAnalysisPanel(getBoardState())}`:''}<div class="moves-title">${ico('history',16)} Moves ${history.length?`<span>${history.length} played</span>`:''}</div><div class="move-scroller">${isReview&&analysis?analysis.map((m,i)=>`<button class="reviewrow ${reviewIndex===i?'chosen':''}" data-review="${i}"><span>${Math.floor(i/2)+1}${i%2?'…':'.'} ${esc(m.san)}</span><span class="grade ${m.label.toLowerCase().split(' ')[0]}">${esc(m.label)}</span><small>Best: ${esc(m.best)} · loss ${m.loss} cp</small></button>`).join(''):history.length?Array.from({length:Math.ceil(history.length/2)},(_,i)=>`<div class="move-pair"><span>${i+1}.</span><strong>${esc(history[i*2])}</strong><strong>${esc(history[i*2+1]||'')}</strong></div>`).join(''):'<div class="list-empty">The move list will appear here once you start playing.</div>'}</div>${isReview&&analysis?`<div class="reviewbuttons">${click('reviewBack',`${ico('back',15)} Previous`)}${click('reviewNext',`Next ${ico('arrow',15)}`)}</div><button class="subdued-btn full" data-sf-action="from-review">Explore position</button>${click('closeReview','Back to board','full')}`:`<div class="game-actions">${click('review',`${ico('chart',17)} Game review`,'full')}${click('flip',`${ico('flip',17)} Flip board`)}${!r?click('resign','Resign'):''}</div>`}<div class="panel-footnote">${mode==='online'?'Online moves are validated by the server.':'Practice games do not affect online Elo.'}<br>Right-drag to predict · Right-click to mark a square</div></section>`;}
 function roomGate(kind){
   const name=kind==='game'?'Private game room':'Chess invitation';
   const loading=roomLoading&&token;
@@ -1849,7 +1857,7 @@ async function handleDrawAction(request){
   }
   localDrawOffer=null;cancelBot();queue=[];promotionMoves=null;selected=null;localResult='draw';render();
 }
-function boardLayout(kind='game'){if(mode==='online'&&!current()&&kind!=='preview'&&page==='game')return roomGate('game');const preview=kind!=='game'&&kind!=='review';const focus=kind==='game'&&(isFocusedMatch()||(gameEndUI.mate&&!gameEndUI.dismissed));return `<div class="play-grid ${preview?'mobile-play-preview':focus?'mobile-focused-match':''}"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('game',15)} ${preview?(page==='variants'?'CHESS VARIANTS':variantName(chosenVariant).toUpperCase()):page==='review'?'ANALYSIS BOARD':variantName(activeVariant()).toUpperCase()}</div>${!preview?pill(result()?'Finished':c.turn()==='w'?'White to move':'Black to move',result()?'':'green-text'):''}</div>${preview?`<div class="player preview-player">${userAvatar('Opponent')}<div><strong>Opponent</strong><small>Waiting for a challenge</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'white':'black')}<div class="board-shell ${!preview&&result()?`outcome-${resultPerspective().kind}`:''} ${kind==='game'&&mode==='local'&&localMatch?.rotate?`local-piece-turning facing-${localPieceAngle(c.turn(),true)}`:''}">${boardView(!preview)}${preview?'':gameMateOverlay()+gameEndDialog()}</div>${preview?`<div class="player preview-player">${userAvatar(currentUserName()||'You')}<div><strong>${esc(currentUserName()||'You')}</strong><small>${getMe()?`${getMe().rating} Elo`:'Ready to play'}</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'black':'white')}${focus&&drawing?predictionPalette():''}${!preview?`<div class="below-board"><span>${result()?'Game over':queue.length?`${queue.length} / 5 queued`:premoveAllowed()?'Opponent’s turn':c.isCheck()?'Check!':`${c.turn()==='w'?'White':'Black'} to move`}</span>${focus&&!result()?predictionTools():''}${click('flip',`${ico('flip',16)} Flip`)}${mode==='online'&&gameId?click('copyGame',`${ico('friend',16)} Share`):''}${page!=='review'&&!result()&&(mode!=='online'||playerColor())?click('resign','Resign'):''}</div>`:''}</div>${focus&&!result()?mobileMatchActions():''}${preview?sidebarGamePanel(true):gamePanel()}</div>`;}
+function boardLayout(kind='game'){if(mode==='online'&&!current()&&kind!=='preview'&&page==='game')return roomGate('game');const preview=kind!=='game'&&kind!=='review';const focus=kind==='game'&&(isFocusedMatch()||(gameEndUI.mate&&!gameEndUI.dismissed));return `<div class="play-grid ${preview?'mobile-play-preview':focus?'mobile-focused-match':''}"><div class="game-main"><div class="board-topline"><div class="board-crumb">${ico('game',15)} ${preview?(page==='variants'?'CHESS VARIANTS':variantName(chosenVariant).toUpperCase()):page==='review'?'ANALYSIS BOARD':variantName(activeVariant()).toUpperCase()}</div>${!preview?pill(result()?'Finished':c.turn()==='w'?'White to move':'Black to move',result()?'':'green-text'):''}</div>${preview?`<div class="player preview-player">${userAvatar('Opponent')}<div><strong>Opponent</strong><small>Waiting for a challenge</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'white':'black')}${kind==='review'?'<div class="evaluation-board">'+evaluationMarkup(reviewScore(),flip):''}<div class="board-shell ${!preview&&result()?`outcome-${resultPerspective().kind}`:''} ${kind==='game'&&mode==='local'&&localMatch?.rotate?`local-piece-turning facing-${localPieceAngle(c.turn(),true)}`:''}">${boardView(!preview)}${preview?'':gameMateOverlay()+gameEndDialog()}</div>${kind==='review'?'</div>':''}${preview?`<div class="player preview-player">${userAvatar(currentUserName()||'You')}<div><strong>${esc(currentUserName()||'You')}</strong><small>${getMe()?`${getMe().rating} Elo`:'Ready to play'}</small></div><div class="clock placeholder-clock">${timeText(prefs.minutes*60000)}</div></div>`:player(flip?'black':'white')}${focus&&drawing?predictionPalette():''}${!preview?`<div class="below-board"><span>${result()?'Game over':queue.length?`${queue.length} / 5 queued`:premoveAllowed()?'Opponent’s turn':c.isCheck()?'Check!':`${c.turn()==='w'?'White':'Black'} to move`}</span>${focus&&!result()?predictionTools():''}${click('flip',`${ico('flip',16)} Flip`)}${mode==='online'&&gameId?click('copyGame',`${ico('friend',16)} Share`):''}${page!=='review'&&!result()&&(mode!=='online'||playerColor())?click('resign','Resign'):''}</div>`:''}</div>${focus&&!result()?mobileMatchActions():''}${preview?sidebarGamePanel(true):gamePanel()}</div>`;}
 function dashboard(){
   const me=getMe(),mine=(state?.games||[]).filter(g=>[g.white,g.black].includes(me?.name));
   const finished=mine.filter(g=>g.result);
