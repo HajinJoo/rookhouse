@@ -10,6 +10,18 @@
     {
       "source": "/challenge/:id",
       "destination": "/index.html"
+    },
+    {
+      "source": "/practice/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/review/:kind/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/variant/:id",
+      "destination": "/index.html"
     }
   ]
 }
