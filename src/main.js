@@ -2820,6 +2820,9 @@ function boardEffects(){
  boardPresentations=new Map(current.map(view=>[view.key,view]));
  return effects;
 }
+function siteFooter(){
+ return `<footer class="site-footer" data-render-key="site-footer"><span>Copyright © ${new Date().getFullYear()} FUSE</span><span class="site-footer-contact">Contact: Hajin Joo <a href="mailto:hajinjoo066@proton.me">hajinjoo066@proton.me</a></span></footer>`;
+}
 function render(){
  if(page!=='review'&&reviewPlaying)stopReviewPlayback();
  if(pendingArchive&&(!token||getMe()))return openPendingArchive();
@@ -2858,7 +2861,7 @@ const isAuth=['login','register','google-return'].includes(page);document.body.d
 applyFlair(page==='settings'&&settingsSection==='board'?{...prefs,...appearanceDraft}:prefs,motionEnabled());
 const effects=boardEffects();
 if(page!==renderedPage)document.querySelector('#laser-fx')?.remove();
-renderMarkup(app,`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':page==='home'?'mobile-home-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content enter" data-render-key="page:${page}">${content}</div></main>${isAuth?'':mobileDock()}${toast()}${promotionChooser()}<div id="celebration-root" data-render-key="celebration:${page}"></div>`);
+renderMarkup(app,`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':page==='home'?'mobile-home-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content enter" data-render-key="page:${page}">${content}</div>${['game','variant-room','spectate','local'].includes(page)?'':siteFooter()}</main>${isAuth?'':mobileDock()}${toast()}${promotionChooser()}<div id="celebration-root" data-render-key="celebration:${page}"></div>`);
 if(watchKey()&&((page==='game'&&result())||(page==='variant-room'&&customLocal?.position.result)))queueMicrotask(()=>void publishWatchTick());
 if(renderedPage!==page)document.title=(page==='puzzles'?'Puzzles':pages[page]||'Chess')+' · Rookhouse';
 renderedPage=page;restoreScroll(previousScroll);pieceDrag.reconcile();scheduleLiteAnalysis();
