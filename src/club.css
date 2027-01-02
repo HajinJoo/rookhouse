@@ -435,3 +435,5 @@ body .leaderboard-panel{width:100%;max-width:820px;margin-inline:auto;padding:cl
 .site-footer a{color:inherit;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 .site-footer a:hover,.site-footer a:focus-visible{color:var(--accent-light,#b8d797)}
 @media(max-width:600px){.site-footer{margin-top:24px;flex-direction:column;align-items:flex-start;gap:6px;font-size:11px}}
+
+.club-friend-count{font-size:.8em;color:var(--muted);font-weight:500;white-space:nowrap}
