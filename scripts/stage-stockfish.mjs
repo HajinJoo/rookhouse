@@ -14,3 +14,10 @@ Release: https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2
 Upstream: https://github.com/official-stockfish/Stockfish
 License: COPYING.txt
 `);
+
+// Lite compatibility worker: the stock engine still does all chess evaluation.
+// A few browsers have unreliable streaming compilation; retry with an ArrayBuffer.
+await writeFile(resolve(dest,'lite-compat.js'),`/* Rookhouse compatibility launcher for unmodified Stockfish.js 19 Lite. */
+WebAssembly.instantiateStreaming=async (response,imports)=>WebAssembly.instantiate(await (await response).arrayBuffer(),imports);
+importScripts('/stockfish/stockfish-19-lite-single.js');
+`);

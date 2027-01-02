@@ -11,7 +11,7 @@ import {historyOrders,normalizeHistoryOrder,gameDate,sortHistory} from './game-h
 import {previewQueue,MAX_PREMOVES,PREMOVE_MS,knightElbow,isLegalReply} from './premoves.js';
 import { Chess } from 'chess.js';
 import { ranked, evaluate } from './engine.js';
-import {StockfishSession,stockfishReview,sanLine,SF_FULL,SF_LITE} from './stockfish.js';
+import {stockfishPosition,stockfishReview,preferredReviewFlavor,sanLine,SF_FULL,SF_LITE} from './stockfish.js';
 import { challenges as puzzles, challengeCategories, challengeDifficulties } from './challenges.js';
 import { BOTS, BOT_CATEGORIES, getBot, botLine, createBotSession } from './bots.js';
 import { botArtwork } from './bot-art.js';
@@ -543,24 +543,36 @@ function gameEndKey(){
   return [matchSerial,mode,gameId||'offline',result(),history.length,history[history.length-1]||'-'].join(':');
 }
 function cancelStockfishReview(){sfReviewJob?.controller.abort();sfReviewJob=null;}
+function reviewStartupFlavor(){
+ return preferredReviewFlavor({mobile:matchMedia('(max-width:720px)').matches||navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent),memory:navigator.deviceMemory,connection:navigator.connection});
+}
+function engineProgressText(job){
+ const name=job?.engine||(reviewStartupFlavor()==='lite'?SF_LITE:SF_FULL);
+ const detail=job?.detail;
+ if(detail?.phase==='download')return name+' · '+(detail.percent>=100?'Initializing engine…':'Downloading engine '+detail.percent+'%');
+ if(detail?.phase==='review')return name+' · Reviewing '+(job.progress||0)+'%';
+ return name+' · Loading engine…';
+}
+function engineProgressWidth(job){return job?.detail?.phase==='download'?job.detail.percent:job?.progress||0;}
 function reviewJob(moves){
  const key=JSON.stringify([matchSerial,moves]);
  if(sfReviewJob?.key===key)return sfReviewJob;
  cancelStockfishReview();
- const job={key,controller:new AbortController(),progress:0,engine:SF_FULL,result:null,error:null};
+ const preferLite=reviewStartupFlavor()==='lite';
+ const job={key,controller:new AbortController(),progress:0,engine:preferLite?SF_LITE:SF_FULL,detail:{phase:'loading'},result:null,error:null};
  sfReviewJob=job;
  const context=mode==='online'&&gameId&&getMe()?{owner:getMe().name,kind:'game',id:gameId}:ownPractice()&&practice.kind==='chess'?{owner:practice.owner,kind:'practice',id:practice.id}:null;
  const cached=context?readReviewCache(localStorage,context.owner,context.kind,context.id,moves):null;
  if(cached){job.result=cached;job.engine=cached.engine;job.progress=100;job.promise=Promise.resolve(cached);return job;}
- job.promise=stockfishReview(moves,{signal:job.controller.signal,onProgress:(progress,engine)=>{
+ job.promise=stockfishReview(moves,{signal:job.controller.signal,preferLite,onProgress:(progress,engine,detail)=>{
   if(sfReviewJob!==job)return;
-  job.progress=progress;job.engine=engine;
+  job.progress=progress;job.engine=engine;job.detail=detail;
   if(gameEndUI.phase==='running')gameEndUI.progress=progress;
   for(const id of ['game-end-progress-bar','sf-review-progress-bar']){
-   const bar=document.getElementById(id);if(bar)bar.style.width=progress+'%';
+   const bar=document.getElementById(id);if(bar)bar.style.width=engineProgressWidth(job)+'%';
   }
   for(const id of ['game-end-progress-text','sf-review-progress-text']){
-   const caption=document.getElementById(id);if(caption)caption.textContent=engine+' · '+(progress?'Reviewing '+progress+'%':'Loading engine…');
+   const caption=document.getElementById(id);if(caption)caption.textContent=engineProgressText(job);
   }
  }}).then(result=>{job.result=result;if(context&&!job.controller.signal.aborted)writeReviewCache(localStorage,context.owner,context.kind,context.id,moves,result);return result;}).catch(error=>{job.error=error;if(sfReviewJob===job)sfReviewJob=null;throw error;});
  return job;
@@ -633,7 +645,7 @@ function gameEndDialog(){
   const delta=mode==='online'&&g?.rated&&typeof g.delta==='number'&&p.side?g.delta*(p.side==='w'?1:-1):null;
   const stats=[['brilliant','Brilliant candidates','!!'],['excellent','Excellent / best','★'],['good','Good','✓'],['inaccuracy','Inaccuracies','!?'],['mistake','Mistakes','?'],['blunder','Blunders','??']];
   let report='';
-  if(gameEndUI.phase==='running')report=`<div class="end-report-loading" role="status"><div id="game-end-progress-text">${esc(sfReviewJob?.engine||SF_FULL)} · ${gameEndUI.progress?'Reviewing '+gameEndUI.progress+'%':'Loading engine…'}</div><div class="end-progress-track"><div id="game-end-progress-bar" style="width:${gameEndUI.progress}%"></div></div></div>`;
+  if(gameEndUI.phase==='running')report=`<div class="end-report-loading" role="status"><div id="game-end-progress-text">${esc(engineProgressText(sfReviewJob))}</div><div class="end-progress-track"><div id="game-end-progress-bar" style="width:${engineProgressWidth(sfReviewJob)}%"></div></div></div>`;
   else if(gameEndUI.phase==='error')report=`<p class="end-report-empty">${esc(gameEndUI.message)}</p>`;
   else if(gameEndUI.summary){const {counts,included,scope}=gameEndUI.summary;
     const nonzero=stats.filter(([id])=>counts[id]>0);
@@ -1199,7 +1211,7 @@ async function analyze(){
   analysis=out.rows;reviewIndex=-1;reviewPhase='summary';coachQuestion='why';
  }catch(error){
   if(run!==reviewRun||serial!==matchSerial||page!=='review')return;
-  reviewError='Stockfish could not finish this review. Please try again.';
+  reviewError='Stockfish could not finish this review. Check your connection and retry.';
  }finally{if(run===reviewRun&&serial===matchSerial&&page==='review'){reviewPending=false;render();}}
 }
 let analysisPosition=new Chess(),analysisRevision=0,analysisSelected=null,analysisFlip=false,analysisPromote=null,liveAnalysis=null;
@@ -1218,15 +1230,21 @@ function scheduleLiteAnalysis(){
  const next={key,fen,controller:new AbortController(),loading:true,result:null,error:false};
  liveAnalysis=next;
  next.timer=setTimeout(async()=>{
-  let worker;
   try{
-   worker=new StockfishSession('lite',{signal:next.controller.signal});
-   await worker.ready();
-   next.result=await worker.search(position,{movetime:450});
+   const moves=position.history({verbose:true}),snapshot=new Chess(moves[0]?.before||position.fen());
+   for(const move of moves)snapshot.move(move.san);
+   next.result=await stockfishPosition(snapshot,{signal:next.controller.signal,onDownload:detail=>{
+    if(liveAnalysis!==next||next.controller.signal.aborted)return;
+    next.download=detail.percent;
+    const caption=app.querySelector('[data-sf-loading]');if(caption)caption.textContent=detail.percent>=100?'Initializing engine…':'Downloading engine '+detail.percent+'%';
+   },onFallback:()=>{
+    if(liveAnalysis!==next||next.controller.signal.aborted)return;
+    next.download=null;
+    const caption=app.querySelector('[data-sf-loading]');if(caption)caption.textContent='Retrying engine…';
+   }});
    if(liveAnalysis===next&&!next.controller.signal.aborted)analysisLastScore=next.result.score;
   }catch(e){if(!next.controller.signal.aborted)next.error=true;}
   finally{
-   worker?.close();
    if(liveAnalysis===next&&!next.controller.signal.aborted){next.loading=false;render();}
   }
  },120);
@@ -1236,7 +1254,7 @@ function liteAnalysisPanel(position){
  const pv=score?sanLine(position.fen(),score.pv||[]).join(' '):'';
  const engine=reviewing?(sfReviewJob?.result?.engine||SF_FULL):SF_LITE;
  return `<section class="sf-live-panel" aria-live="polite"><div class="sf-title"><strong>${esc(engine)}</strong>${score?`<span class="sf-depth">Depth ${score.depth}</span>`:''}</div>
- ${!reviewing&&state?.error?'<p>Engine unavailable. <button type="button" class="quiet" data-sf-action="retry">Retry</button></p>':score?`<div class="sf-score"><strong>${evaluationBar(score).text}</strong><small>${score.terminal==='mate'?'Checkmate · ':''}White's perspective</small></div><div class="sf-line">${esc(pv||'Game over')}</div>`:'<p class="muted">Analyzing position…</p>'}
+ ${!reviewing&&state?.error?'<p>Stockfish could not start. Check your connection or reload the page. <button type="button" class="quiet" data-sf-action="retry">Retry</button></p>':score?`<div class="sf-score"><strong>${evaluationBar(score).text}</strong><small>${score.terminal==='mate'?'Checkmate · ':''}White's perspective</small></div><div class="sf-line">${esc(pv||'Game over')}</div>`:`<p class="muted" data-sf-loading>${state?.download!=null&&state.download<100?'Downloading engine '+state.download+'%':'Analyzing position…'}</p>`}
  <small class="sf-license"><a href="/stockfish/SOURCE.txt" target="_blank" rel="noopener">Engine source and license</a> · <a href="/stockfish/COPYING.txt" target="_blank" rel="noopener">GPLv3</a></small></section>`;
 }
 function analysisLayout(){
@@ -2033,7 +2051,7 @@ function selectReviewMove(index,autoplay=false){
 
 function gamePanel(){const r=result(),g=current(),isReview=page==='review';
 if(mode==='online'&&g&&!playerColor()&&!isReview)return `<section class="playpanel watch-panel"><div class="panel-name">${ico('eye',20)} Spectating</div><div class="panel-inset"><div class="watch-live-label">${r?'Finished':'<i class="watch-live-dot"></i> Live'}</div><h2>${esc(g.white)} vs. ${esc(g.black)}</h2><p class="muted">${esc(variantName(activeVariant()))} · Online match</p><div class="watch-status">${r?(r==='draw'?'Draw':esc(g[r])+' won'):'Live now'}</div>${variantStatus()}<p class="minor-hint">Read-only view. You cannot move pieces or resign this match.</p>${click('flip',ico('flip',17)+' Flip board','subdued-btn full')}${click('copyGame',ico('friend',17)+' Copy game link','subdued-btn full')}<h3>Moves <small>${g.moves.length}</small></h3><div class="move-scroller" data-scroll-region="spectator-moves">${g.moves.map((m,i)=>`<div class="move-pair"><span>${i+1}.</span><strong>${esc(m)}</strong></div>`).join('')||'<p class="muted">Waiting for the first move.</p>'}</div>${go('friends','Back to friends','primary full')}</div></section>`;
-if(isReview&&!analysis)return `<section class="playpanel live-panel"><div class="match-panel-title">Game review</div><div class="panel-inset">${reviewPending?`<div id="sf-review-progress-text" role="status">${esc(sfReviewJob?.engine||SF_FULL)} · ${sfReviewJob?.progress?'Reviewing '+sfReviewJob.progress+'%':'Loading engine…'}</div><div class="end-progress-track"><div id="sf-review-progress-bar" style="width:${sfReviewJob?.progress||0}%"></div></div>`:`<p>${esc(reviewError||'Open a completed game to review its moves.')}</p><button class="subdued-btn full" data-do="review">Retry review</button>`}<button class="quiet full" data-do="closeReview">Back to board</button></div></section>`;
+if(isReview&&!analysis)return `<section class="playpanel live-panel"><div class="match-panel-title">Game review</div><div class="panel-inset">${reviewPending?`<div id="sf-review-progress-text" role="status">${esc(engineProgressText(sfReviewJob))}</div><div class="end-progress-track"><div id="sf-review-progress-bar" style="width:${engineProgressWidth(sfReviewJob)}%"></div></div>`:`<p>${esc(reviewError||'Open a completed game to review its moves.')}</p><button class="subdued-btn full" data-do="review">Retry review</button>`}<button class="quiet full" data-do="closeReview">Back to board</button></div></section>`;
 if(!isReview)return `<section class="playpanel live-panel game-live-simplified"><div class="match-panel-title">${ico('game',19)} ${mode==='online'?'Online match':mode==='bot'?'Bot match':'Local match'} ${mode==='online'&&g?.rated?pill('Rated','rated-pill'):''}</div><div class="live-playing-illustration">${ico(r?'trophy':c.isCheck()?'bolt':'game',32)}<h3>${r?'Game finished':c.isCheck()?'King in check':`${c.turn()==='w'?'White':'Black'} to move`}</h3><p>${r?(laserGame()?'Open the game result.':'Open the game result to see the quick review.'):mode==='bot'?'Playing against a bot.':mode==='online'?'Play your move when it’s your turn.':'Pass the device after each move.'}</p></div>${variantStatus()}${laserControls()}${mode==='bot'?watchShareControl():''}<div class="game-actions">${g?.tournamentId?`<button class="primary full" data-tournament-open="${esc(g.tournamentId)}">${ico('trophy',18)} Tournament bracket</button>`:''}${mode==='online'&&gameId?click('copyGame',`${ico('friend',17)} Copy game link`,'full'):''}${r?click('openGameEnd',`${ico('trophy',17)} Show result`,'full'):''}${click('flip',`${ico('flip',17)} Flip board`)}${!r&&queue.length?click('cancelPremove',`Cancel premoves (${queue.length}/5)`,'full cancel-queue'):''}${!r?drawControls()+click('resign','Resign'):click('review',`${ico('chart',17)} Full review`)}</div><div class="panel-footnote">${mode==='online'?'Online moves are validated by the server.':'Practice games do not affect online Elo.'}<br>Right-drag to predict · Right-click to mark a square</div></section>`;
 return `<section class="playpanel live-panel review-panel ${reviewPhase==='summary'?'review-summary-panel':'review-guided-panel'}"><div class="match-panel-title">${ico('game',19)} Game review ${r?`<span class="review-result" title="${r==='draw'?'Draw':r==='white'?'White wins':'Black wins'}">${r==='draw'?'½–½':r==='white'?'1–0':'0–1'}</span>`:''}</div>${reviewPhase==='summary'&&activeVariant()==='standard'&&analysis.length?reviewOverview():`${activeVariant()==='standard'&&analysis.length?coachReviewPanel():`<div class="review-coach"><p class="muted">${analysis.length?'Replay the recorded moves. Standard Stockfish grades are not available for this variant.':'No moves were played in this game.'}</p></div>`}${analysis.length?`<div class="review-guide-action"><button type="button" class="primary full" data-do="${reviewIndex>=analysis.length-1&&activeVariant()==='standard'?'reviewOverview':'reviewNext'}" ${reviewIndex>=analysis.length-1&&activeVariant()!=='standard'?'disabled':''}>${reviewIndex>=analysis.length-1&&activeVariant()==='standard'?'Finish review':'Next move'} ${ico('arrow',16)}</button></div>`:''}${analysis.length?mobileReviewControls():''}${reviewMoveList()}${guidedReviewControls()}`}</section>`;}
 
