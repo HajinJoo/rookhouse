@@ -475,9 +475,13 @@ let activeChallengeId=null, roomLoading=false, polling=false, lastRoomError='';
 const isRoomId=id=>/^[a-f0-9]{24}$/.test(id||'');
 const inviteURL=id=>`${location.origin}/challenge/${id}`;
 const matchURL=id=>`${location.origin}/game/${id}`;
+let profileUser=null;
+const profilePath=name=>'/profile/'+encodeURIComponent(name);
+const profileRoute=path=>path.match(/^\/profile\/([a-z0-9_]{3,20})\/?$/i)?.[1].toLowerCase()||null;
 const publicPath=page=>page==='puzzles'?'/#/learn/puzzles':`/#/${page}`;
 function roomRoute(){
   const path=location.pathname;
+  if(path.startsWith('/profile/'))return {page:'profile',user:profileRoute(path)||''};
   const archived=archiveRoute(path);if(archived)return {page:'archive-loading',archive:archived};
   let match=path.match(/^\/game\/([a-f0-9]{24})\/?$/);
   if(match)return {page:'game',id:match[1]};
@@ -508,7 +512,7 @@ async function copyRoomLink(kind){
   render();
 }
 function preserveRoomAfterLogin(){
-  if(archiveRoute(location.pathname)||(page==='game'&&mode==='online'&&gameId)||(page==='waiting'&&activeChallengeId)||(page==='variant-room'&&customRoomId)||(page==='spectate'&&watchRoomId))
+  if(profileRoute(location.pathname)||archiveRoute(location.pathname)||(page==='game'&&mode==='online'&&gameId)||(page==='waiting'&&activeChallengeId)||(page==='variant-room'&&customRoomId)||(page==='spectate'&&watchRoomId))
     sessionStorage.setItem('rook-auth-return',location.pathname+location.hash);
 }
 function showAcceptedGame(){
@@ -654,7 +658,7 @@ async function action(a,d={}){
       authPassword='';
       const returnTo=sessionStorage.getItem('rook-auth-return');
       sessionStorage.removeItem('rook-auth-return');
-      if(returnTo&&archiveRoute(returnTo)){history.replaceState(null,'',returnTo);route();return;}
+      if(returnTo&&(profileRoute(returnTo)||archiveRoute(returnTo))){history.replaceState(null,'',returnTo);route();return;}
       if(returnTo&&/^\/#\/(?:variant-room|spectate)\/[a-f0-9]{24}$/.test(returnTo)){history.replaceState(null,'',returnTo);route();return;}
       if(returnTo&&/^\/(?:game|challenge|variant)\/[a-f0-9]{24}$/.test(returnTo)){
         history.replaceState(null,'',returnTo);
@@ -952,7 +956,7 @@ function variantReviewView(){
  return `<div class="custom-match-layout ${room.variant==='bughouse'?'custom-match-dual':''}"><div class="custom-match-board"><div class="custom-fixed-label">${esc(variantName(room.variant))} · Game review</div><div class="custom-boards ${room.variant==='bughouse'?'dual':''}">${pos.boards.map((_,i)=>customBoard(pos,i,room,true)).join('')}</div></div><section class="playpanel custom-match-panel"><div class="panel-name">Variant review</div><div class="panel-inset"><h3>${esc(room.players.join(' · '))}</h3><p class="muted">${room.position.result?.draw?'Draw':'Team '+((room.position.result?.winner??0)+1)+' wins'} · ${frames?index+' / '+log.length+' moves':'Final position'}</p><p class="minor-hint">${frames?'Replay each move under the original variant rules. Stockfish move grades are only available for standard chess.':'The original starting position was not stored for this older match; only its final position is available.'}</p><div class="reviewbuttons"><button data-variant-review="${index-1}" ${!frames||index<=0?'disabled':''}>Previous</button><button data-variant-review="${index+1}" ${!frames||index>=log.length?'disabled':''}>Next</button></div><div class="custom-move-list" data-scroll-region="variant-review-moves">${timing?'<div class="variant-time-heading">Move time</div>':''}${log.map((m,i)=>`<button type="button" class="review-move ${index===i+1?'chosen':''}" data-variant-review="${i+1}" ${!frames?'disabled':''}><span class="review-notation">${i+1}. ${esc(customSeatLabel(room.variant,boardSeat(room,m.board,m.seat))+' · '+description(m))}</span>${timing?moveTimeMarkup(timing.times[i],timing.max,boardSeat(room,m.board,m.seat)===0?'white':'black'):''}</button>`).join('')||'<p>No moves played.</p>'}</div>${go('history','Game history','primary full')}</div></section></div>`;
 }
 function start(m){if(token&&!getMe()){notice='Please wait for your account to load.';return render();}beginPractice('chess');resetGameEnd();queue=[];resetBoardMarkup();promotionMoves=null;const local=m==='local';localMatch=local?localMatchSettings(localSetup,currentUserName()):null;if(!local){prefs={...prefs,...settingsFromUI()};savePrefs();}cancelBot();localCaptured=[];mode=m;gameId=null;localVariant=local?localMatch.variant:chosenVariant;botLaser=m==='bot'&&laserChoice?{w:{first:null,seen:false,active:false},b:{first:null,seen:false,active:false}}:null;botLaserPly=0;laserTargeting=false;botLaserEffect=null;c=new Chess();selected=null;analysis=null;reviewIndex=-1;localResult=null;const time=local?localMatch:prefs;clock={whiteMs:time.minutes*60000,blackMs:time.minutes*60000,increment:time.increment,updated:Date.now()};if(m==='bot'){activeBot=getBot(selectedBotId);botMessages=[];botSession=createBotSession();botOutcomeAnnounced=false;addBotSpeech('intro');}botSide=prefs.color==='black'?'w':prefs.color==='white'?'b':Math.random()<.5?'w':'b';flip=m==='bot'&&botSide==='w';watchDisabledKey='standard:'+practice.id;navigate('game');scheduleBot();}
-function navigate(p){
+function navigate(p,user=null){
   if(page==='game'&&p!=='game')cancelBot();
   pendingArchive=null;
   if(!pages[p])p='home';
@@ -962,8 +966,9 @@ function navigate(p){
   if(p!=='review'){reviewRun++;reviewPending=false;analysis=null;reviewIndex=-1;}
   if(p==='spectate'){promotionMoves=null;queue=[];}
   if(p.startsWith('variant-')){promotionMoves=null;queue=[];cancelBot();}
+  if(p==='profile'){profileUser=user||getMe()?.name||null;profileTab='overview';}
   page=p;
-  const url=p==='spectate'&&watchRoomId?'/#/spectate/'+watchRoomId:p==='variant-room'&&customRoomId?'/variant/'+customRoomId:p==='game'&&mode==='online'&&gameId?`/game/${gameId}`:p==='waiting'&&activeChallengeId?`/challenge/${activeChallengeId}`:(p==='game'&&practice?.kind==='chess'||p==='variant-room'&&!customRoomId&&practice?.kind==='variant')?privatePath(practice.id,!!practice.result):publicPath(p);
+  const url=p==='profile'&&profileUser?profilePath(profileUser):p==='spectate'&&watchRoomId?'/#/spectate/'+watchRoomId:p==='variant-room'&&customRoomId?'/variant/'+customRoomId:p==='game'&&mode==='online'&&gameId?`/game/${gameId}`:p==='waiting'&&activeChallengeId?`/challenge/${activeChallengeId}`:(p==='game'&&practice?.kind==='chess'||p==='variant-room'&&!customRoomId&&practice?.kind==='variant')?privatePath(practice.id,!!practice.result):publicPath(p);
   if(location.pathname+location.hash!==url)history.pushState(null,'',url);
   render();
   window.scrollTo({top:0,behavior:'instant'});
@@ -987,6 +992,7 @@ function route(){
   }
   const next=target.page;
   if(next==='review')return navigate('history');
+  if(next==='profile'){profileUser=target.user??null;profileTab='overview';page=next;render();window.scrollTo({top:0,behavior:'instant'});return;}
   if(next===page&&renderedPage===page)return;
   if(next==='friends'&&page!=='friends')friendSearch='';
   if(next==='settings'&&page!=='settings')appearanceDraft=draftAppearance();
@@ -1023,6 +1029,9 @@ function stateWithoutPresence(value){
 function userAvatar(name,large=false){
   const online=playerPresence(name);
   return `<span class="useravatar ${large?'large':''}">${esc(String(name||'R').slice(0,1).toUpperCase())}<span class="presence-dot ${online?'is-online':''}" data-presence-name="${esc(String(name||''))}" data-presence-kind="dot" role="img" aria-label="${online?'Online':'Offline'}" title="${online?'Online':'Offline'}" ${online===null?'hidden':''}></span></span>`;
+}
+function profileAvatarLink(name,large=false){
+  return `<a class="profile-avatar-link" href="${profilePath(name)}" data-player-profile="${esc(name)}" title="View ${esc(name)}'s profile" aria-label="View ${esc(name)}'s profile">${userAvatar(name,large)}</a>`;
 }
 // Material counts use the actual displayed position, not engine evaluation.
 const materialValues={p:1,n:3,b:3,r:5,q:9,k:0};
@@ -2110,7 +2119,7 @@ function dashboard(){
         ${gameList(historyGames(mine),5,'newest',true)}
       </section>
       <section><div class="section-header"><h3>Friends${me?` <span class="club-friend-count">(${me.friends?.length||0})</span>`:''}</h3>${go('friends','Find players','quiet')}</div>
-        ${me?.friends?.length?`<div class="club-contacts">${me.friends.map(f=>`<button data-render-key="club-friend:${esc(f)}" data-page="friends" title="${esc(f)}" aria-label="${esc(f)}">${userAvatar(f)}<small>${esc(f)}</small></button>`).join('')}</div>`:`<p>Search by username to add a friend or watch their game.</p>`}
+        ${me?.friends?.length?`<div class="club-contacts">${me.friends.map(f=>`<a class="club-contact" data-render-key="club-friend:${esc(f)}" href="${profilePath(f)}" data-player-profile="${esc(f)}" title="${esc(f)}" aria-label="View ${esc(f)}'s profile">${userAvatar(f)}<small>${esc(f)}</small></a>`).join('')}</div>`:`<p>Search by username to add a friend or watch their game.</p>`}
       </section>
     </div>
   </div>`;
@@ -2203,7 +2212,7 @@ async function finishGoogle(data={}){
     await api('state');googleChoice=false;googleReturnStarted=false;googleBusy=false;
     if(response.linked){settingsSection='account';navigate('settings');notice='Google linked to your existing account.';return;}
     const returnTo=sessionStorage.getItem('rook-auth-return');sessionStorage.removeItem('rook-auth-return');
-    if(returnTo&&archiveRoute(returnTo)){history.replaceState(null,'',returnTo);route();return;}
+    if(returnTo&&(profileRoute(returnTo)||archiveRoute(returnTo))){history.replaceState(null,'',returnTo);route();return;}
     if(returnTo&&/^\/(?:game|challenge|variant)\/[a-f0-9]{24}$/.test(returnTo)){history.replaceState(null,'',returnTo);route();await loadRoom();return;}
     if(returnTo&&/^\/#\/(?:variant-room|spectate)\/[a-f0-9]{24}$/.test(returnTo)){history.replaceState(null,'',returnTo);route();return;}
     navigate('home');
@@ -2246,7 +2255,7 @@ function friendRequestsPanel(me){
   const disabled=friendRequestBusy?'disabled':'';
   const row=(r,received)=>{
     const name=received?r.from:r.to;
-    return `<div class="friend-row friend-request-row" data-render-key="friend-request:${esc(r.id)}">${userAvatar(name)}<div class="friend-name"><strong>${esc(name)}</strong><small>${received?'Wants to be your friend':'Awaiting acceptance'}</small></div><div class="friend-request-actions">${received?`<button class="smallbtn" data-friend-accept="${esc(r.id)}" aria-label="Accept friend request from ${esc(name)}" ${disabled}>Accept</button><button class="smallbtn" data-friend-decline="${esc(r.id)}" aria-label="Decline friend request from ${esc(name)}" ${disabled}>Decline</button>`:`<button class="smallbtn" data-friend-cancel="${esc(r.id)}" aria-label="Cancel friend request to ${esc(name)}" ${disabled}>Cancel</button>`}</div></div>`;
+    return `<div class="friend-row friend-request-row" data-render-key="friend-request:${esc(r.id)}">${profileAvatarLink(name)}<div class="friend-name"><strong>${esc(name)}</strong><small>${received?'Wants to be your friend':'Awaiting acceptance'}</small></div><div class="friend-request-actions">${received?`<button class="smallbtn" data-friend-accept="${esc(r.id)}" aria-label="Accept friend request from ${esc(name)}" ${disabled}>Accept</button><button class="smallbtn" data-friend-decline="${esc(r.id)}" aria-label="Decline friend request from ${esc(name)}" ${disabled}>Decline</button>`:`<button class="smallbtn" data-friend-cancel="${esc(r.id)}" aria-label="Cancel friend request to ${esc(name)}" ${disabled}>Cancel</button>`}</div></div>`;
   };
   return `<section class="dash-panel" id="friend-requests"><h3>${ico('friend',17)} Friend requests</h3>${incoming.length?`<h4 class="friend-request-heading">Received (${incoming.length})</h4>${incoming.map(r=>row(r,true)).join('')}`:''}${outgoing.length?`<h4 class="friend-request-heading">Sent (${outgoing.length})</h4>${outgoing.map(r=>row(r,false)).join('')}`:''}${!incoming.length&&!outgoing.length?'<div class="list-empty">No pending friend requests.</div>':''}</section>`;
 }
@@ -2254,16 +2263,24 @@ function friendSearchResults(me){
   const query=slug(friendSearch);
   const matches=findFriendMatches(state?.players||[],query,me);
   const empty=query.length<2?'Enter at least 2 characters to search for a username.':'No matching players found.';
-  return `<div id="friend-search-results" aria-live="polite">${matches.length?matches.map(p=>`<div class="friend-row" data-render-key="friend-result:${esc(p.name)}">${userAvatar(p.name)}<div class="friend-name"><strong>${esc(p.name)}</strong><small>${p.rating} Elo · ${presenceText(p.name)}</small></div>${friendRequestButton(me,p)}</div>`).join(''):`<div class="list-empty">${empty}</div>`}</div>`;
+  return `<div id="friend-search-results" aria-live="polite">${matches.length?matches.map(p=>`<div class="friend-row" data-render-key="friend-result:${esc(p.name)}">${profileAvatarLink(p.name)}<div class="friend-name"><strong>${esc(p.name)}</strong><small>${p.rating} Elo · ${presenceText(p.name)}</small></div>${friendRequestButton(me,p)}</div>`).join(''):`<div class="list-empty">${empty}</div>`}</div>`;
 }
-function friendsView(){const me=getMe();if(!me)return gate('Connect with players','Sign in to send friend requests, challenge players, and spectate matches.');const friends=me.friends||[],games=state?.games||[];return `<div class="profile-layout"><section class="dash-panel"><div class="section-header"><h2>Friends <span class="muted">(${friends.length})</span></h2></div>${friends.length?friends.map(f=>`<div class="friend-row">${userAvatar(f)}<div class="friend-name"><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}${friendWatch(f)?" · Playing a bot":""}</small></div>${friendWatch(f)?`<button class="smallbtn watch-friend-button" data-watch-room="${esc(friendWatch(f).id)}">${ico("eye",16)} Watch</button>`:""}<button class="smallbtn" data-target="${esc(f)}">${ico('play',16)} Challenge</button></div>`).join(''):'<div class="list-empty">Your friends will appear here after a request is accepted.</div>'}<h3 class="sectiontitle">Find players</h3><div class="friends-search">${ico('search',19)}<input id="friend-search" aria-label="Search usernames" placeholder="Search by username" maxlength="20" autocomplete="off" value="${esc(friendSearch)}"></div>${friendSearchResults(me)}</section><div class="sidebar-stack">${friendRequestsPanel(me)}<section class="dash-panel"><h3>${ico('friend',17)} Challenges</h3>${challengeList()}</section><section class="dash-panel"><h3>${ico('eye',17)} Spectate friends</h3>${watchList()}<h3 class="sectiontitle">Live chess variants</h3>${variantWatchList()}${gameList(games.filter(g=>!g.result&&(!g.variant||g.variant==='standard')&&(friends.includes(g.white)||friends.includes(g.black))),5)}</section></div></div>`;}
+function friendsView(){const me=getMe();if(!me)return gate('Connect with players','Sign in to send friend requests, challenge players, and spectate matches.');const friends=me.friends||[],games=state?.games||[];return `<div class="profile-layout"><section class="dash-panel"><div class="section-header"><h2>Friends <span class="muted">(${friends.length})</span></h2></div>${friends.length?friends.map(f=>`<div class="friend-row">${profileAvatarLink(f)}<div class="friend-name"><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}${friendWatch(f)?" · Playing a bot":""}</small></div>${friendWatch(f)?`<button class="smallbtn watch-friend-button" data-watch-room="${esc(friendWatch(f).id)}">${ico("eye",16)} Watch</button>`:""}<button class="smallbtn" data-target="${esc(f)}">${ico('play',16)} Challenge</button></div>`).join(''):'<div class="list-empty">Your friends will appear here after a request is accepted.</div>'}<h3 class="sectiontitle">Find players</h3><div class="friends-search">${ico('search',19)}<input id="friend-search" aria-label="Search usernames" placeholder="Search by username" maxlength="20" autocomplete="off" value="${esc(friendSearch)}"></div>${friendSearchResults(me)}</section><div class="sidebar-stack">${friendRequestsPanel(me)}<section class="dash-panel"><h3>${ico('friend',17)} Challenges</h3>${challengeList()}</section><section class="dash-panel"><h3>${ico('eye',17)} Spectate friends</h3>${watchList()}<h3 class="sectiontitle">Live chess variants</h3>${variantWatchList()}${gameList(games.filter(g=>!g.result&&(!g.variant||g.variant==='standard')&&(friends.includes(g.white)||friends.includes(g.black))),5)}</section></div></div>`;}
 function gate(title,detail){return `<div class="empty-gate"><div>${ico('lock',34)}</div><h2>${title}</h2><p>${detail}</p><div class="auth-actions">${go('login','Sign in','primary')}${go('register','Create account','subdued-btn')}</div></div>`;}
 function profileHeader(){const me=getMe();return `<div class="profile-hero">${userAvatar(me.name,true)}<div class="profile-intro"><h1>${esc(me.name)}</h1><p>${ico('medal',16)} ${me.rating} Elo · ${me.friends.length} friends</p>${presenceText(me.name)}</div>${go('settings',`${ico('settings',16)} Edit preferences`,'subdued-btn')}</div><div class="profile-tabs">${[['overview','Overview'],['games','Games'],['stats','Stats'],['friends','Friends']].map(([id,txt])=>`<button class="${profileTab===id?'active':''}" data-profile-tab="${id}">${txt}</button>`).join('')}</div>`;}
-function profileView(){const me=getMe();if(!me)return gate('Your player profile','Sign in to track games, your Elo rating and your club activity.');const games=state.games.filter(g=>[g.white,g.black].includes(me.name)),fin=games.filter(g=>g.result),wins=fin.filter(g=>(g.result==='white'?g.white:g.result==='black'?g.black:null)===me.name).length,losses=fin.filter(g=>g.result!=='draw'&&((g.result==='white'?g.white:g.black)!==me.name)).length,draws=fin.filter(g=>g.result==='draw').length;let part='';
-if(profileTab==='overview'){part=`<div class="profile-stats"><div class="statcard"><span>${ico('clock',24)} Rapid Elo</span><strong>${me.rating}</strong><small>Starting Elo: 1200</small></div><div class="statcard"><span>${ico('trophy',24)} Games won</span><strong>${wins}</strong><small>${fin.length} completed games</small></div><div class="statcard"><span>${ico('chart',24)} Win rate</span><strong>${fin.length?Math.round(100*wins/fin.length)+'%':'—'}</strong><small>Rated and casual</small></div></div><div class="profile-layout"><div class="dash-panel"><h3>Recent games</h3>${gameList(games,8)}</div><div class="sidebar-stack"><div class="dash-panel"><h3>Your record</h3><div class="statline"><span>Wins</span><strong class="good">${wins}</strong></div><div class="statline"><span>Draws</span><strong>${draws}</strong></div><div class="statline"><span>Losses</span><strong>${losses}</strong></div></div><div class="dash-panel"><h3>Friends (${me.friends.length})</h3>${me.friends.map(f=>`<div class="friend-row">${userAvatar(f)}<div><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}</small></div></div>`).join('')||'<div class="list-empty">No friends yet</div>'}${go('friends','Manage friends','subdued-btn')}</div></div></div>`;}
+function playerProfileView(me){
+  const player=state?.players?.find(p=>p.name===profileUser);
+  if(!player)return `<section class="dash-panel"><h2>Player not found</h2><p class="muted">This username does not match a Rookhouse account.</p>${go('friends','Find players','primary')}</section>`;
+  const friend=me.friends?.includes(player.name);
+  const matches=(state.games||[]).filter(g=>!g.tournamentId&&['white','black','draw'].includes(g.result)&&[g.white,g.black].includes(player.name));
+  const wins=matches.filter(g=>g[g.result]===player.name).length,draws=matches.filter(g=>g.result==='draw').length,losses=matches.length-wins-draws;
+  return `<section class="player-profile"><div class="profile-hero">${userAvatar(player.name,true)}<div class="profile-intro"><h1>${esc(player.name)}</h1><p>${ico('medal',16)} ${esc(player.rating)} Elo</p>${presenceText(player.name)}</div><div class="player-profile-actions">${friend?`<button class="primary" data-target="${esc(player.name)}">${ico('play',16)} Challenge</button>`:friendRequestButton(me,player)}</div></div><div class="profile-stats"><div class="statcard"><span>Wins</span><strong>${wins}</strong></div><div class="statcard"><span>Draws</span><strong>${draws}</strong></div><div class="statcard"><span>Losses</span><strong>${losses}</strong></div></div><section class="dash-panel"><h3>Online game record</h3><div class="statline"><span>Completed games</span><strong>${matches.length}</strong></div><div class="statline"><span>Win rate</span><strong>${matches.length?Math.round(wins*100/matches.length)+'%':'—'}</strong></div></section></section>`;
+}
+function profileView(){const me=getMe();if(token&&!me&&!state)return '<div class="dash-panel" role="status">Loading profile…</div>';if(me&&profileUser!==null&&profileUser!==me.name)return playerProfileView(me);if(!me)return gate('Your player profile','Sign in to track games, your Elo rating and your club activity.');const games=state.games.filter(g=>[g.white,g.black].includes(me.name)),fin=games.filter(g=>g.result),wins=fin.filter(g=>(g.result==='white'?g.white:g.result==='black'?g.black:null)===me.name).length,losses=fin.filter(g=>g.result!=='draw'&&((g.result==='white'?g.white:g.black)!==me.name)).length,draws=fin.filter(g=>g.result==='draw').length;let part='';
+if(profileTab==='overview'){part=`<div class="profile-stats"><div class="statcard"><span>${ico('clock',24)} Rapid Elo</span><strong>${me.rating}</strong><small>Starting Elo: 1200</small></div><div class="statcard"><span>${ico('trophy',24)} Games won</span><strong>${wins}</strong><small>${fin.length} completed games</small></div><div class="statcard"><span>${ico('chart',24)} Win rate</span><strong>${fin.length?Math.round(100*wins/fin.length)+'%':'—'}</strong><small>Rated and casual</small></div></div><div class="profile-layout"><div class="dash-panel"><h3>Recent games</h3>${gameList(games,8)}</div><div class="sidebar-stack"><div class="dash-panel"><h3>Your record</h3><div class="statline"><span>Wins</span><strong class="good">${wins}</strong></div><div class="statline"><span>Draws</span><strong>${draws}</strong></div><div class="statline"><span>Losses</span><strong>${losses}</strong></div></div><div class="dash-panel"><h3>Friends (${me.friends.length})</h3>${me.friends.map(f=>`<div class="friend-row">${profileAvatarLink(f)}<div><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}</small></div></div>`).join('')||'<div class="list-empty">No friends yet</div>'}${go('friends','Manage friends','subdued-btn')}</div></div></div>`;}
 else if(profileTab==='games')part=historyPanel(games,'Match history');
 else if(profileTab==='stats')part=`<div class="dash-panel"><h3>All-time statistics</h3><div class="stats-table">${[['Current Elo',me.rating],['Games played',games.length],['Games completed',fin.length],['Wins',wins],['Losses',losses],['Draws',draws],['Win rate',fin.length?Math.round(wins/fin.length*100)+'%':'—']].map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('')}</div><p class="muted">Detailed opening and time-control ratings will be available when the backend supports them.</p></div>`;
-else part=`<div class="dash-panel"><h3>Friends (${me.friends.length})</h3>${me.friends.map(f=>`<div class="friend-row">${userAvatar(f)}<div class="friend-name"><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}</small></div><button class="smallbtn" data-target="${esc(f)}">Challenge</button></div>`).join('')||'<div class="list-empty">No friends yet</div>'}${go('friends','Find friends','primary')}</div>`;
+else part=`<div class="dash-panel"><h3>Friends (${me.friends.length})</h3>${me.friends.map(f=>`<div class="friend-row">${profileAvatarLink(f)}<div class="friend-name"><strong>${esc(f)}</strong><small>${rating(f)} Elo · ${presenceText(f)}</small></div><button class="smallbtn" data-target="${esc(f)}">Challenge</button></div>`).join('')||'<div class="list-empty">No friends yet</div>'}${go('friends','Find friends','primary')}</div>`;
 return `${profileHeader()}${part}`;}
 
 function appearancePreview(){
@@ -2863,7 +2880,8 @@ const effects=boardEffects();
 if(page!==renderedPage)document.querySelector('#laser-fx')?.remove();
 renderMarkup(app,`${isAuth?'':appSidebar()}<main class="${isAuth?'auth-main':page==='home'?'mobile-home-main':''}">${isAuth?go('home',`${ico('back',16)} Back to Rookhouse`,'auth-back'):header()}<div class="page-content enter" data-render-key="page:${page}">${content}</div>${['game','variant-room','spectate','local'].includes(page)?'':siteFooter()}</main>${isAuth?'':mobileDock()}${toast()}${promotionChooser()}<div id="celebration-root" data-render-key="celebration:${page}"></div>`);
 if(watchKey()&&((page==='game'&&result())||(page==='variant-room'&&customLocal?.position.result)))queueMicrotask(()=>void publishWatchTick());
-if(renderedPage!==page)document.title=(page==='puzzles'?'Puzzles':pages[page]||'Chess')+' · Rookhouse';
+if(page==='profile'&&profileUser)document.title=profileUser+' · Rookhouse';
+else if(renderedPage!==page)document.title=(page==='puzzles'?'Puzzles':pages[page]||'Chess')+' · Rookhouse';
 renderedPage=page;restoreScroll(previousScroll);pieceDrag.reconcile();scheduleLiteAnalysis();
 for(const effect of effects)effect(playLaserEffect);
 if(page!=='settings')requestAnimationFrame(maybeIntro);
@@ -2900,7 +2918,10 @@ app.addEventListener('change',e=>{const el=e.target;if(el.hasAttribute('data-coa
    for(const id of pending)sendQueue(id,0,[]);
  }render();return;}if(el.dataset.selectPref){prefs[el.dataset.selectPref]=el.value;savePrefs();render();return;}if(el.id==='color'){prefs.color=el.value;savePrefs();return;}if(el.id==='minutes'||el.id==='increment'){prefs.minutes=Math.max(1,Math.min(60,Number(document.querySelector('#minutes')?.value||prefs.minutes)));prefs.increment=Math.max(0,Math.min(30,Number(document.querySelector('#increment')?.value??prefs.increment)));savePrefs();render();return;}});
 app.addEventListener('submit',e=>{const form=e.target;if(form.id==='google-link-form'||form.id==='google-finish-form'){e.preventDefault();const data=Object.fromEntries(new FormData(form));if(form.id==='google-link-form')void startGoogle('link',data.password);else void finishGoogle({...data,choice:googleFormChoice});return;}if(form.id!=='auth-form')return;e.preventDefault();action(page,{name:authName,password:authPassword});});
-app.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const d=b.dataset;
+app.addEventListener('click',async event=>{
+const link=event.target.closest('a[data-player-profile]');
+if(link&&!event.defaultPrevented&&event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();return navigate('profile',link.dataset.playerProfile);}
+const b=event.target.closest('button');if(!b)return;const d=b.dataset;
 if(d.googleStart){preserveRoomAfterLogin();return startGoogle(d.googleStart);}
 if(d.googleChoice){googleFormChoice=d.googleChoice;googleError='';return render();}
 if(d.coachQuestion){coachQuestion=d.coachQuestion;return render();}
