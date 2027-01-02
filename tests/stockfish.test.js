@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Chess} from 'chess.js';
-import {parseInfo,whiteScore,centipawns,scoreText,positionCommand,sanLine,gradeMove,StockfishSession} from '../src/stockfish.js';
+import {parseInfo,whiteScore,centipawns,scoreText,positionCommand,sanLine,gradeMove,StockfishSession,preferredReviewFlavor,stockfishPosition,stockfishReview,SF_LITE} from '../src/stockfish.js';
 test('UCI evaluations are interpreted from White’s perspective, including mate scores',()=>{
  const parsed=parseInfo('info depth 14 score cp -180 nodes 200 pv e7e5 g1f3');
  assert.deepEqual(parsed,{type:'cp',value:-180,depth:14,pv:['e7e5','g1f3']});
@@ -35,4 +35,50 @@ test('worker sends UCI handshake and search; abort cancels the worker',async()=>
  assert.ok(commands.some(c=>c.startsWith('position fen ')));
  controller.abort();assert.equal(worker.terminated,true);
  await assert.rejects(engine.search(new Chess()),{name:'AbortError'});
+});
+
+test('reviews prefer Lite on mobile, constrained memory and slow connections',()=>{
+ assert.equal(preferredReviewFlavor({mobile:true}),'lite');
+ assert.equal(preferredReviewFlavor({memory:2}),'lite');
+ assert.equal(preferredReviewFlavor({connection:{saveData:true}}),'lite');
+ assert.equal(preferredReviewFlavor({connection:{effectiveType:'3g'}}),'lite');
+ assert.equal(preferredReviewFlavor({memory:8,connection:{effectiveType:'4g'}}),'full');
+});
+function mockEngineFactory(urls,{fail=[]}={}){
+ return url=>{
+  urls.push(url);
+  if(fail.some(part=>url.includes(part)))throw new Error('test load failure');
+  const worker={postMessage(command){
+   if(typeof command!=='string')return;
+   queueMicrotask(()=>{
+    if(command==='uci')worker.onmessage({data:'uciok'});
+    if(command==='isready')worker.onmessage({data:'readyok'});
+    if(command.startsWith('go '))worker.onmessage({data:'info depth 12 score cp 31 pv e2e4\nbestmove e2e4'});
+   });
+  },terminate(){}};
+  return worker;
+ };
+}
+test('position analysis retries Lite with the compatibility launcher',async()=>{
+ const urls=[];
+ const result=await stockfishPosition(new Chess(),{workerFactory:mockEngineFactory(urls,{fail:['stockfish-19-lite-single.js']})});
+ assert.equal(result.score.value,31);
+ assert.equal(urls.length,2);
+ assert.ok(urls[1].includes('lite-compat.js'));
+});
+test('review chooses Lite immediately on mobile and otherwise falls back from full',async()=>{
+ const urls=[];
+ const result=await stockfishReview([],{preferLite:true,workerFactory:mockEngineFactory(urls)});
+ assert.equal(result.engine,SF_LITE);
+ assert.equal(urls.length,1);
+ assert.ok(urls[0].includes('lite-single.js'));
+ const fallback=[];
+ assert.equal((await stockfishReview([],{workerFactory:mockEngineFactory(fallback,{fail:['stockfish-19-single.js']})})).engine,SF_LITE);
+ assert.equal(fallback.length,2);
+});
+test('aborted analysis does not attempt compatibility fallback',async()=>{
+ const controller=new AbortController(),urls=[];
+ controller.abort();
+ await assert.rejects(stockfishPosition(new Chess(),{signal:controller.signal,workerFactory:mockEngineFactory(urls)}),{name:'AbortError'});
+ assert.equal(urls.length,0);
 });
