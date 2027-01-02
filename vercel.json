@@ -22,6 +22,10 @@
     {
       "source": "/variant/:id",
       "destination": "/index.html"
+    },
+    {
+      "source": "/profile/:user",
+      "destination": "/index.html"
     }
   ]
 }
